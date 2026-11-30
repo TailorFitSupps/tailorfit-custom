@@ -933,20 +933,66 @@ function cartWeightLb(){
 function injectPresetCSS(){
   if(document.getElementById('tfp-styles')) return;
   const s=document.createElement('style'); s.id='tfp-styles';
+  // Phone overrides must beat the Webflow embed (body <style> after head), so
+  // use #presetRail + !important on the layout properties that fight overflow-x:auto.
   s.textContent=`
     #tf-builder .preset-card{cursor:pointer}
     #tf-builder .preset-card .info{display:none;position:absolute;top:14px;right:14px;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);background:var(--panel-2);color:var(--text-soft);font-style:italic;font-weight:800;font-size:13px;line-height:1;align-items:center;justify-content:center;cursor:pointer;z-index:3}
     #tf-builder .preset-card .info:hover{border-color:var(--teal);color:#fff}
     @media (max-width:767px){
-      #tf-builder .preset-rail{display:flex;flex-direction:column;overflow-x:visible;gap:10px;scroll-snap-type:none}
-      #tf-builder .preset-card{padding:14px 50px 14px 16px;gap:6px}
-      #tf-builder .preset-card .info{display:flex}
-      #tf-builder .preset-card .desc{display:none}
+      #tf-builder #presetRail.preset-rail,
+      #tf-builder .preset-rail{
+        display:flex !important;
+        flex-direction:column !important;
+        grid-auto-flow:row;
+        grid-auto-columns:unset;
+        overflow-x:visible !important;
+        gap:10px;
+        scroll-snap-type:none;
+      }
+      #tf-builder .preset-card{padding:14px 56px 14px 16px;gap:6px;width:100%;max-width:100%;scroll-snap-align:none}
+      #tf-builder .preset-card .info{display:inline-flex;width:44px;height:44px;top:10px;right:10px;font-size:16px}
+      #tf-builder .preset-card .desc{display:none;min-height:0}
       #tf-builder .preset-card.desc-open .desc{display:block;margin-top:8px}
-      #tf-builder .preset-card .apply{display:none}
+      #tf-builder .preset-card .apply{display:block;width:100%;margin-top:8px}
     }
   `;
   document.head.appendChild(s);
+}
+
+/** Keep the phone sticky FAB label without wiping #fabCount. */
+function setStickyFabLabel(fab, text){
+  let label=fab.querySelector('.tf-fab-label');
+  if(!label){
+    [...fab.childNodes].forEach(n=>{ if(n.nodeType===3) n.remove(); });
+    label=document.createElement('span');
+    label.className='tf-fab-label';
+    fab.insertBefore(label, fab.firstChild);
+  }
+  label.textContent=text;
+}
+
+/**
+ * Phone sticky CTA (#openCatalog / .tf-catalog-fab):
+ *   not ready → "+ Add ingredients" (opens catalog drawer)
+ *   ready (3+ ingredients + flavor) → "Add to Cart · $…" (calls addToCart)
+ */
+function syncMobileStickyCta(ok, priceShown){
+  const fab=$id('openCatalog'); if(!fab) return;
+  const count=$id('fabCount');
+  if(ok){
+    fab.dataset.tfCta='cart';
+    fab.setAttribute('aria-label','Add to Cart');
+    setStickyFabLabel(fab, `Add to Cart · $${priceShown}`);
+    if(count) count.style.display='none';
+    fab.disabled=false;
+  } else {
+    fab.dataset.tfCta='ingredients';
+    fab.setAttribute('aria-label','Add ingredients');
+    setStickyFabLabel(fab, '+ Add ingredients');
+    fab.disabled=false;
+    // fabCount visibility is owned by updateStats (ingredient count badge)
+  }
 }
 
 /* ---------- render: Tailor Fit presets ---------- */
@@ -1228,6 +1274,8 @@ async function addToCart(){
   if(selected.length<3 || !flavor){ toast(selected.length<3?'Add at least 3 ingredients':'Choose a flavor'); return; }
   const btn=$id('addCart');
   if(btn) btn.disabled=true;
+  const fab=$id('openCatalog');
+  if(fab && fab.dataset.tfCta==='cart') fab.disabled=true;
   clearSignError(btn);
   try{
     const url=await fetchSignedCartUrl();
@@ -1280,7 +1328,8 @@ function updateStats(){
   const per=$id('perServ'); if(per) per.textContent = n ? `$${formatCartPrice(price/SERVINGS)} / serving` : '—';
   const ok=n>=3 && !!flavor, btn=$id('addCart');
   if(btn){ btn.disabled=!ok; btn.textContent = ok ? `Add to Cart · $${priceShown}` : (n<3?'Add 3+ ingredients':'Choose a flavor'); }
-  const fc=$id('fabCount'); if(fc){ fc.style.display=n?'inline-flex':'none'; fc.textContent=n; }
+  const fc=$id('fabCount'); if(fc){ fc.style.display=(!ok && n)?'inline-flex':'none'; fc.textContent=n; }
+  syncMobileStickyCta(ok, priceShown);
   const dc=$id('doneCatalog'); if(dc) dc.textContent = n?`Done · ${n} in blend`:'Done';
   // renderTaste();  // ⛔ taste/flavor profile disabled — calc accuracy TBD, re-enable later
   const tasteBox=$id('taste'); if(tasteBox) tasteBox.style.display='none';   // taste profile stays disabled
@@ -1430,7 +1479,10 @@ document.addEventListener('DOMContentLoaded', function(){
   s?.addEventListener('input', e=>{ search=e.target.value.toLowerCase().trim(); renderCatalog(); });
   document.querySelectorAll('#chips .chip').forEach(c=>c.addEventListener('click',()=>{ document.querySelectorAll('#chips .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); activeFilter=c.dataset.f; renderCatalog(); }));
   $id('addCart')?.addEventListener('click', addToCart);
-  $id('openCatalog')?.addEventListener('click', openDrawer);
+  $id('openCatalog')?.addEventListener('click', ()=>{
+    if($id('openCatalog')?.dataset.tfCta==='cart'){ addToCart(); return; }
+    openDrawer();
+  });
   $id('closeCatalog')?.addEventListener('click', closeDrawer);
   $id('doneCatalog')?.addEventListener('click', closeDrawer);
   window.addEventListener('resize',()=>{ if(window.innerWidth>900) closeDrawer(); });
