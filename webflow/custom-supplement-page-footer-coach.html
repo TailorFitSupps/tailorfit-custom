@@ -1,0 +1,150 @@
+<!-- Builder first-visit coach (WebOps 2026-11-19; layout fix 2026-11-23: positioned with transform so it causes no layout shift, hidden until placed, phone beat 1 rings the first blend card, replay link added before first paint; layout-safe first-load fix 2026-12-02: beat 1 starts on the builder when #presetRail sits below it (rail position detected from document geometry, rail-above layout unchanged), and opening the coach never scrolls the page - it only scrolls when the visitor taps Next to a beat that is off-screen; Bret-approved copy: content/drafts/how-to-strip-and-builder-guide-2026-11-19.md MAIN). Self-contained, reads the DOM only; no cart, price or signing code touched. Remembers dismissal in localStorage "tf_builder_coach_v1". Undo: delete this block (from this comment to the closing script tag). -->
+<style>
+.tfc-replay{display:inline-block;margin-top:14px;padding:0;border:0;background:none;color:#5fb8b8;font:inherit;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.tfc-replay:hover{color:#b8e9e9}
+.tfc-replay:focus-visible,.tfc-pop button:focus-visible,.tfc-pop:focus-visible{outline:2px solid #5fb8b8;outline-offset:2px}
+.tfc-ring{position:fixed;top:0;left:0;z-index:9055;pointer-events:none;border:2px solid #f6f60b;border-radius:20px;box-shadow:0 0 0 4px rgba(246,246,11,.18);transition:transform .2s ease,width .2s ease,height .2s ease,opacity .15s ease;will-change:transform;opacity:0}
+.tfc-ring.tfc-on,.tfc-pop.tfc-on{opacity:1}
+.tfc-pop{position:fixed;top:0;left:0;z-index:9056;will-change:transform;opacity:0;transition:opacity .15s ease;width:min(360px,calc(100vw - 24px));background:#1f2323;color:#f2f5f4;border:1px solid #34393a;border-radius:20px;box-shadow:0 22px 60px rgba(0,0,0,.5);padding:18px 18px 14px;font-family:"Gothic A1",Arial,sans-serif;font-size:15px;line-height:1.5;text-align:left}
+.tfc-pop:focus{outline:none}
+.tfc-pop h2{margin:0 0 6px;font-family:"Carrois Gothic SC",Arial,sans-serif;font-weight:400;font-size:20px;line-height:1.2;color:#fff;text-transform:none}
+.tfc-pop p{margin:0;color:#b4baba}
+.tfc-pop p strong{color:#f2f5f4}
+.tfc-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.tfc-dots{display:flex;gap:6px}
+.tfc-dots span{width:7px;height:7px;border-radius:50%;background:#34393a}
+.tfc-dots span.on{background:#5fb8b8}
+.tfc-btns{display:flex;gap:8px;align-items:center}
+.tfc-skip{border:0;background:none;color:#b4baba;font:inherit;font-size:14px;padding:8px 6px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.tfc-skip:hover{color:#fff}
+.tfc-next{border:0;border-radius:999px;background:#f6f60b;color:#171a16;font-family:"Carrois Gothic SC",Arial,sans-serif;font-size:16px;padding:9px 20px;cursor:pointer}
+.tfc-next:hover{opacity:.9}
+@media (prefers-reduced-motion:reduce){.tfc-ring,.tfc-pop{transition:none}}
+@media (max-width:767px){.tfc-skip{min-height:44px}.tfc-next{min-height:44px}}
+</style>
+<script>
+(function(){
+  var KEY='tf_builder_coach_v1';
+  var BEATS=[
+    {t:'Start with a blend.',b:'Tap <strong>Load this blend</strong> to use one of ours as your base, or skip it and build from scratch.',el:beat1},
+    {t:'Add and dose.',b:'Tap <strong>+ Add ingredients</strong>, open a card, set <strong>Your dose</strong> with the slider, then tap <strong>Add to blend</strong>. You can change any dose later in <strong>Your Blend</strong>.',el:function(){var f=document.getElementById('openCatalog');if(f&&getComputedStyle(f).display!=='none'&&f.getClientRects().length)return f;return document.querySelector('#catalogPanel .toolbar')||document.getElementById('catalogPanel');}},
+    {t:'Pick a flavor, then check out.',b:'Choose a flavor or Unflavored. <strong>Add to Cart</strong> unlocks once you have 3 items and a flavor.',el:function(){return document.getElementById('flavors');}}
+  ];
+  var pop=null,ring=null,idx=0,ret=null,raf=0,ready=false,settle=0,pin=null;
+  function inView(t){var r=t.getBoundingClientRect(),vh=window.innerHeight;return r.top>=0&&r.bottom<=vh;}
+  function onScreen(t){var r=t.getBoundingClientRect(),vh=window.innerHeight;return r.height>0&&r.top<vh-48&&r.bottom>48;}
+  function absTop(e){return e.getBoundingClientRect().top+(window.pageYOffset||0);}
+  function builderAnchor(){return document.getElementById('openCatalog')||document.getElementById('catalogPanel')||document.getElementById('flavors')||document.getElementById('tf-builder');}
+  function railBelow(){
+    var rail=document.getElementById('presetRail'),a=builderAnchor();
+    if(!rail||!a) return false;
+    if(rail.contains(a)||a.contains(rail)) return false;
+    var ta=absTop(a),tr=absTop(rail);
+    if(rail.getClientRects().length&&a.getClientRects().length&&ta!==tr) return tr>ta;
+    return !!(a.compareDocumentPosition(rail)&Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  function builderTop(){return document.querySelector('#tf-builder .tfb-hero')||document.getElementById('tf-builder');}
+  function railTarget(){var r=document.getElementById('presetRail');if(!r)return null;var a=r.querySelector('.apply');if(a&&getComputedStyle(a).display==='none'&&r.firstElementChild)return r.firstElementChild;return r;}
+  function beat1(){
+    if(pin&&document.contains(pin)) return pin;
+    var b=builderTop(), t=railTarget();
+    pin=railBelow()?(b||t):((t&&onScreen(t))?t:(b||t));
+    return pin;
+  }
+  function seen(){try{return localStorage.getItem(KEY)==='done';}catch(e){return false;}}
+  function remember(){try{localStorage.setItem(KEY,'done');}catch(e){}}
+  function reduced(){return window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+  function place(){
+    raf=0; if(!pop) return;
+    var t=BEATS[idx].el(); if(!t) return;
+    var r0=t.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, pad=6;
+    var rt=Math.max(r0.top,0), rb=Math.min(r0.bottom,vh);
+    var r={left:r0.left,top:rb>rt?rt:r0.top,bottom:rb>rt?rb:r0.bottom,width:r0.width};
+    r.height=r.bottom-r.top;
+    ring.style.transform='translate3d('+Math.round(r.left-pad)+'px,'+Math.round(r.top-pad)+'px,0)';
+    ring.style.width=Math.round(r.width+pad*2)+'px'; ring.style.height=Math.round(r.height+pad*2)+'px';
+    var ph=pop.offsetHeight, pw=pop.offsetWidth, gap=14, top;
+    if(r.bottom+gap+ph<=vh-8) top=r.bottom+gap;
+    else if(r.top-gap-ph>=8) top=r.top-gap-ph;
+    else top=Math.max(8,vh-ph-8);
+    var left=Math.min(Math.max(12,r.left),vw-pw-12);
+    pop.style.transform='translate3d('+Math.round(left)+'px,'+Math.round(top)+'px,0)';
+    if(ready){ ring.classList.add('tfc-on'); pop.classList.add('tfc-on'); }
+  }
+  function schedule(){ if(!raf) raf=requestAnimationFrame(place); }
+  function render(allowScroll){
+    var b=BEATS[idx], last=idx===BEATS.length-1, dots='';
+    for(var i=0;i<BEATS.length;i++) dots+='<span'+(i===idx?' class="on"':'')+'></span>';
+    pop.innerHTML='<h2 id="tfc-title">'+b.t+'</h2><p id="tfc-body">'+b.b+'</p>'+
+      '<div class="tfc-foot"><div class="tfc-dots" aria-hidden="true">'+dots+'</div>'+
+      '<div class="tfc-btns"><button type="button" class="tfc-skip">Skip tour</button>'+
+      '<button type="button" class="tfc-next">'+(last?'Got it':'Next')+'</button></div></div>';
+    var t=b.el(), moved=false;
+    if(allowScroll&&t&&t.scrollIntoView&&!inView(t)){ t.scrollIntoView({block:'nearest',behavior:reduced()?'auto':'smooth'}); moved=true; }
+    clearTimeout(settle);
+    if(moved){ ready=false; pop.classList.remove('tfc-on'); ring.classList.remove('tfc-on'); settle=setTimeout(function(){ ready=true; place(); },400); }
+    else { ready=true; }
+    place(); setTimeout(place,350); setTimeout(place,700);
+    try{ pop.focus({preventScroll:true}); }catch(e){ pop.focus(); }
+  }
+  function close(){
+    if(!pop) return; remember();
+    clearTimeout(settle); ready=false; pin=null;
+    pop.remove(); ring.remove(); pop=ring=null;
+    document.removeEventListener('keydown',onKey,true);
+    window.removeEventListener('scroll',schedule,true); window.removeEventListener('resize',schedule);
+    var r=ret; ret=null;
+    if(r&&document.contains(r)&&r.focus) r.focus();
+  }
+  function onKey(e){
+    if(!pop) return;
+    if(e.key==='Escape'||e.key==='Esc'){ e.preventDefault(); close(); return; }
+    if(e.key==='Tab'&&pop.contains(document.activeElement)){
+      var f=pop.querySelectorAll('button'); if(!f.length) return;
+      var first=f[0], lastB=f[f.length-1];
+      if(e.shiftKey&&(document.activeElement===first||document.activeElement===pop)){ e.preventDefault(); lastB.focus(); }
+      else if(!e.shiftKey&&document.activeElement===lastB){ e.preventDefault(); first.focus(); }
+    }
+  }
+  function open(from){
+    if(pop) return;
+    if(!BEATS[0].el()) return;
+    ret=from||document.activeElement; idx=0; pin=null;
+    ring=document.createElement('div'); ring.className='tfc-ring'; ring.setAttribute('aria-hidden','true');
+    pop=document.createElement('div'); pop.className='tfc-pop';
+    pop.setAttribute('role','dialog'); pop.setAttribute('aria-modal','false');
+    pop.setAttribute('aria-labelledby','tfc-title'); pop.setAttribute('aria-describedby','tfc-body');
+    pop.tabIndex=-1;
+    pop.addEventListener('click',function(e){
+      var btn=e.target.closest&&e.target.closest('button'); if(!btn) return;
+      if(btn.classList.contains('tfc-skip')) close();
+      else if(btn.classList.contains('tfc-next')){ if(idx<BEATS.length-1){ idx++; render(true); } else close(); }
+    });
+    document.body.appendChild(ring); document.body.appendChild(pop);
+    document.addEventListener('keydown',onKey,true);
+    window.addEventListener('scroll',schedule,true); window.addEventListener('resize',schedule);
+    render(false);
+  }
+  function addReplay(){
+    if(document.querySelector('.tfc-replay')) return;
+    var host=document.querySelector('#tf-builder .tfb-hero .tfb-wrap'); if(!host) return;
+    var a=document.createElement('button'); a.type='button'; a.className='tfc-replay'; a.textContent='How this works';
+    a.setAttribute('aria-haspopup','dialog');
+    a.addEventListener('click',function(){ open(a); });
+    var wrap=document.createElement('div'); wrap.appendChild(a); host.appendChild(wrap);
+  }
+  function start(){
+    if(!document.getElementById('tf-builder')) return;
+    addReplay();
+    window.tfBuilderCoach={open:function(){open(document.querySelector('.tfc-replay'));}};
+    if(seen()) return;
+    var n=0;(function wait(){
+      var rail=document.getElementById('presetRail');
+      if((rail&&rail.children.length)||n>=40){ if(!seen()) open(null); return; }
+      n++; setTimeout(wait,200);
+    })();
+  }
+  addReplay();
+  if(document.readyState==='complete') start(); else window.addEventListener('load',start);
+})();
+</script>
