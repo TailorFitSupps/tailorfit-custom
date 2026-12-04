@@ -1,4 +1,4 @@
-<!-- Builder first-visit coach (WebOps 2026-11-19; layout fix 2026-11-23: positioned with transform so it causes no layout shift, hidden until placed, phone beat 1 rings the first blend card, replay link added before first paint; layout-safe first-load fix 2026-12-02: beat 1 starts on the builder when #presetRail sits below it (rail position detected from document geometry, rail-above layout unchanged), and opening the coach never scrolls the page - it only scrolls when the visitor taps Next to a beat that is off-screen; Bret-approved copy: content/drafts/how-to-strip-and-builder-guide-2026-11-19.md MAIN). Self-contained, reads the DOM only; no cart, price or signing code touched. Remembers dismissal in localStorage "tf_builder_coach_v1". Undo: delete this block (from this comment to the closing script tag). -->
+<!-- Builder first-visit coach (WebOps 2026-11-19; layout fix 2026-11-23: positioned with transform so it causes no layout shift, hidden until placed, phone beat 1 rings the first blend card, replay link added before first paint; layout-safe first-load fix 2026-12-02: beat 1 starts on the builder when #presetRail sits below it (rail position detected from document geometry, rail-above layout unchanged), and opening the coach never scrolls the page - it only scrolls when the visitor taps Next to a beat that is off-screen; reordered 2026-12-04 (Bret option B): 1 Add and dose (rings the ingredient section #catalogPanel; if its top part is not on screen at open, falls back to the builder hero anchor, never scrolling), 2 Pick a flavor then check out, 3 Start with a blend (rings #presetRail, scrolls to it only when the visitor taps Next); Bret-approved copy: content/drafts/how-to-strip-and-builder-guide-2026-11-19.md MAIN). Self-contained, reads the DOM only; no cart, price or signing code touched. Remembers dismissal in localStorage "tf_builder_coach_v1". Undo: delete this block (from this comment to the closing script tag). -->
 <style>
 .tfc-replay{display:inline-block;margin-top:14px;padding:0;border:0;background:none;color:#5fb8b8;font:inherit;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .tfc-replay:hover{color:#b8e9e9}
@@ -26,30 +26,32 @@
 (function(){
   var KEY='tf_builder_coach_v1';
   var BEATS=[
-    {t:'Start with a blend.',b:'Tap <strong>Load this blend</strong> to use one of ours as your base, or skip it and build from scratch.',el:beat1},
-    {t:'Add and dose.',b:'Tap <strong>+ Add ingredients</strong>, open a card, set <strong>Your dose</strong> with the slider, then tap <strong>Add to blend</strong>. You can change any dose later in <strong>Your Blend</strong>.',el:function(){var f=document.getElementById('openCatalog');if(f&&getComputedStyle(f).display!=='none'&&f.getClientRects().length)return f;return document.querySelector('#catalogPanel .toolbar')||document.getElementById('catalogPanel');}},
-    {t:'Pick a flavor, then check out.',b:'Choose a flavor or Unflavored. <strong>Add to Cart</strong> unlocks once you have 3 items and a flavor.',el:function(){return document.getElementById('flavors');}}
+    {t:'Add and dose.',b:'Tap <strong>+ Add ingredients</strong>, open a card, set <strong>Your dose</strong> with the slider, then tap <strong>Add to blend</strong>. You can change any dose later in <strong>Your Blend</strong>.',el:beat1},
+    {t:'Pick a flavor, then check out.',b:'Choose a flavor or Unflavored. <strong>Add to Cart</strong> unlocks once you have 3 items and a flavor.',el:function(){return document.getElementById('flavors');}},
+    {t:'Start with a blend.',b:'Tap <strong>Load this blend</strong> to use one of ours as your base, or skip it and build from scratch.',el:railTarget}
   ];
   var pop=null,ring=null,idx=0,ret=null,raf=0,ready=false,settle=0,pin=null;
   function inView(t){var r=t.getBoundingClientRect(),vh=window.innerHeight;return r.top>=0&&r.bottom<=vh;}
-  function onScreen(t){var r=t.getBoundingClientRect(),vh=window.innerHeight;return r.height>0&&r.top<vh-48&&r.bottom>48;}
   function absTop(e){return e.getBoundingClientRect().top+(window.pageYOffset||0);}
-  function builderAnchor(){return document.getElementById('openCatalog')||document.getElementById('catalogPanel')||document.getElementById('flavors')||document.getElementById('tf-builder');}
-  function railBelow(){
-    var rail=document.getElementById('presetRail'),a=builderAnchor();
-    if(!rail||!a) return false;
-    if(rail.contains(a)||a.contains(rail)) return false;
-    var ta=absTop(a),tr=absTop(rail);
-    if(rail.getClientRects().length&&a.getClientRects().length&&ta!==tr) return tr>ta;
-    return !!(a.compareDocumentPosition(rail)&Node.DOCUMENT_POSITION_FOLLOWING);
+  function visibleEnough(e){
+    if(!e||!e.getClientRects().length||getComputedStyle(e).visibility==='hidden') return false;
+    var r=e.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight;
+    var vis=Math.min(r.bottom,vh)-Math.max(r.top,0);
+    return r.width>0&&r.right>0&&r.left<vw&&vis>=Math.min(120,r.height);
   }
   function builderTop(){return document.querySelector('#tf-builder .tfb-hero')||document.getElementById('tf-builder');}
   function railTarget(){var r=document.getElementById('presetRail');if(!r)return null;var a=r.querySelector('.apply');if(a&&getComputedStyle(a).display==='none'&&r.firstElementChild)return r.firstElementChild;return r;}
   function beat1(){
     if(pin&&document.contains(pin)) return pin;
-    var b=builderTop(), t=railTarget();
-    pin=railBelow()?(b||t):((t&&onScreen(t))?t:(b||t));
+    var c=document.getElementById('catalogPanel');
+    if(!visibleEnough(c)) c=document.getElementById('catalog');
+    pin=visibleEnough(c)?c:(builderTop()||document.getElementById('catalogPanel')||document.getElementById('catalog'));
     return pin;
+  }
+  function scrollToBeat(t){
+    var r=t.getBoundingClientRect(), vh=window.innerHeight, beh=reduced()?'auto':'smooth';
+    if(r.height>vh-24) window.scrollTo({top:Math.max(0,absTop(t)-12),behavior:beh});
+    else t.scrollIntoView({block:'nearest',behavior:beh});
   }
   function seen(){try{return localStorage.getItem(KEY)==='done';}catch(e){return false;}}
   function remember(){try{localStorage.setItem(KEY,'done');}catch(e){}}
@@ -80,7 +82,7 @@
       '<div class="tfc-btns"><button type="button" class="tfc-skip">Skip tour</button>'+
       '<button type="button" class="tfc-next">'+(last?'Got it':'Next')+'</button></div></div>';
     var t=b.el(), moved=false;
-    if(allowScroll&&t&&t.scrollIntoView&&!inView(t)){ t.scrollIntoView({block:'nearest',behavior:reduced()?'auto':'smooth'}); moved=true; }
+    if(allowScroll&&t&&!inView(t)){ scrollToBeat(t); moved=true; }
     clearTimeout(settle);
     if(moved){ ready=false; pop.classList.remove('tfc-on'); ring.classList.remove('tfc-on'); settle=setTimeout(function(){ ready=true; place(); },400); }
     else { ready=true; }
