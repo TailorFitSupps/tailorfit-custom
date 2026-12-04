@@ -26,7 +26,7 @@ const ctx = vm.createContext({ Intl });
 vm.runInContext(
   "const CUSTOM_NAME_MAX_CHARS = 15; const CUSTOM_NAME_SUFFIXES = Object.freeze(['Pre','Post','Mix']);" +
     m[1] +
-    ';this.api={cleanCustomName,displayNameValue,filterNameInput,possessiveName,composeBagName,fillBagNameTemplate,bagNameBuildFields,bagNameBlock,nameGraphemeCount,capNameGraphemes};',
+    ';this.api={cleanCustomName,displayNameValue,filterNameInput,nameStripsChars,possessiveName,composeBagName,fillBagNameTemplate,bagNameBuildFields,bagNameBlock,nameGraphemeCount,capNameGraphemes};',
   ctx
 );
 const api = ctx.api;
@@ -149,10 +149,23 @@ assert.ok(ui.includes('type="text" autocomplete="given-name" enterkeyhint="done"
 // Strings block: placeholders null, Terms v3 body verbatim, flag default off.
 assert.ok(ui.includes("disclaimer: 'We reserve the right to review, alter, or reject custom names for whatever reason.',"));
 assert.ok(ui.includes("termsLink: '/terms#naming-your-formula',"));
-assert.ok(/tooltip: null,/.test(ui) && /charsRemoved: null,/.test(ui), 'stale tooltip / characters-removed copy not shipped');
+assert.ok(/tooltip: null,/.test(ui) && /tooltipButtonLabel: null,/.test(ui), 'no separate tooltip in MAIN v3');
+assert.ok(ui.includes("pickerLabel: 'Pick Pre, Post, or Mix',"), 'picker label (FT3-A)');
+assert.ok(ui.includes("charsRemoved: 'Letters, numbers, spaces, and - \\' . only.',"), 'characters-removed line (FT3-A)');
+assert.ok(ui.includes("termsLinkText: 'Naming terms',"), 'terms link text (FT3-A)');
+assert.ok(!/PLACEHOLDER/.test(ui), 'no PLACEHOLDER comments left in the strings block');
 assert.ok(!/Letters, spaces, and - ' \. only/.test(src), 'stale characters-removed line absent');
 assert.ok(!/Custom (Pre|Post|Mix)/.test(ui), 'no stale "Custom Pre/Post/Mix" fallback promise');
 assert.ok(!/refund|within \d|business day|we'll email|we will email/i.test(ui), 'AFTER-A: no email/timeline/refund copy');
 assert.ok(/window\.TF_NAME_DISCLAIMER === true/.test(ui) && !/TF_NAME_DISCLAIMER\s*=\s*true/.test(ui), 'disclaimer flag defaults off');
+
+// Brace groups (with contents) are stripped before the allowlist; letters inside them do not survive.
+assert.strictEqual(api.cleanCustomName('Dave{p-10}'), 'Dave');
+assert.strictEqual(api.cleanCustomName('{p-10}'), '');
+assert.strictEqual(api.displayNameValue('Dave{p-10}'), 'Dave');
+
+// charsRemoved trigger: only when the field actually removes characters.
+for (const raw of ['Dave$', 'Dave\ud83d\udcaa', 'Dave<b>', 'Dave{p-10}', 'Da_ve', '{x}']) assert.strictEqual(api.nameStripsChars(raw), true, raw);
+for (const raw of ['Dave', "O'Brien", 'Mary-Katherine', 'J. R.', 'Dave2', '  Dave ', 'Dave\tX', '\u2019Dave\u2019', 'Zo\u00eb', '', 'Jos\u00e9']) assert.strictEqual(api.nameStripsChars(raw), false, JSON.stringify(raw));
 
 console.log(`custom-name.test.js: ok (${vectors.length} shared vectors)`);

@@ -1174,18 +1174,14 @@ const BAG_NAME_STRINGS = {
   preview: 'Your bag will say "{Name}\'s {Suffix}"',
   emptyName: 'Add a first name, or untick to skip.',
   denylistRejected: 'Please choose a different name.',
-  // PLACEHOLDER: Content will supply the picker label (any helper stays unset).
-  pickerLabel: 'Pre / Post / Mix',
-  // PLACEHOLDER: the Dec 2 tooltip is stale; do not ship it. Set when Content's rewrite arrives.
+  pickerLabel: 'Pick Pre, Post, or Mix',
   tooltip: null,
   tooltipButtonLabel: null,
-  // PLACEHOLDER: the Dec 2 characters-removed line is stale (digits are allowed now); wait for Content's final file.
-  charsRemoved: null,
+  charsRemoved: 'Letters, numbers, spaces, and - \' . only.',
   // Terms v3 pop-up body: verbatim, do not reword.
   disclaimer: 'We reserve the right to review, alter, or reject custom names for whatever reason.',
   termsLink: '/terms#naming-your-formula',
-  // Link text is a placeholder until Content supplies it.
-  termsLinkText: 'Terms',
+  termsLinkText: 'Naming terms',
 };
 
 // Dual-copy with UserPresets foxy-sign-cart.js (sync both; see tests/custom-name-vectors.json).
@@ -1218,12 +1214,26 @@ function capNameGraphemes(s,max){
   return g.length>max ? g.slice(0,max).join('') : String(s==null?'':s);
 }
 /** Spec §2.3 steps 2-5 and leading junk (6), keeping a trailing space or apostrophe so the field stays typeable. */
-function filterNameInput(raw){
+function nameBeforeAllowlist(raw){
   let s=typeof raw==='string'?raw:'';
   s=s.normalize('NFC')
     .replace(/[\u2018\u2019\u02BC\u0060\u00B4]/g,"'")
     .replace(/[\u2010-\u2015\u2212]/g,'-')
-    .replace(/[\s\u200B-\u200D\u2060\uFEFF]/g,' ')
+    .replace(/[\s\u200B-\u200D\u2060\uFEFF]/g,' ');
+  /* Foxy reads {...} as option-modifier syntax: drop whole brace groups (innermost first) before the allowlist. */
+  let prev;
+  do{ prev=s; s=s.replace(/\{[^{}]*\}/g,''); }while(s!==prev);
+  return s;
+}
+/** True when the field removes characters the customer typed (disallowed characters or a brace group). */
+function nameStripsChars(raw){
+  if(typeof raw!=='string') return false;
+  const s=nameBeforeAllowlist(raw);
+  const plain=raw.normalize('NFC').replace(/[\u2018\u2019\u02BC\u0060\u00B4]/g,"'").replace(/[\u2010-\u2015\u2212]/g,'-').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g,' ');
+  return s!==plain || /[^\p{L}\p{M}\p{N} '\-.]/u.test(s);
+}
+function filterNameInput(raw){
+  let s=nameBeforeAllowlist(raw)
     .replace(/[^\p{L}\p{M}\p{N} '\-.]/gu,'')
     .replace(/ {2,}/g,' ')
     .replace(/^[-.' ]+/,'');
@@ -1264,7 +1274,7 @@ function bagNameBlock(st){
 }
 /* tf-name:pure:end */
 
-const bagName = { on:false, name:'', suffix:CUSTOM_NAME_DEFAULT_SUFFIX, giftMode:false, prefilled:false, prefillTried:false, touched:false, blocked:null };
+const bagName = { on:false, name:'', suffix:CUSTOM_NAME_DEFAULT_SUFFIX, giftMode:false, prefilled:false, prefillTried:false, touched:false, blocked:null, stripped:false };
 
 /* First name from the existing Foxy session, in memory only (no browser storage, no UserPresets).
  * Unverified whether either payload carries first_name; a missing one just leaves the field empty. */
@@ -1325,7 +1335,7 @@ function injectBagNameCSS(){
 function bagNameEls(){
   const q=id=>document.getElementById(id);
   return { box:q('tfnBox'), boxText:q('tfnBoxText'), body:q('tfnBody'), field:q('tfnField'), label:q('tfnLabel'),
-    help:q('tfnHelp'), gift:q('tfnGift'), count:q('tfnCount'), limit:q('tfnLimit'), preview:q('tfnPreview'),
+    help:q('tfnHelp'), chars:q('tfnChars'), gift:q('tfnGift'), count:q('tfnCount'), limit:q('tfnLimit'), preview:q('tfnPreview'),
     err:q('tfnErr'), note:q('tfnNote'), tip:q('tfnTip') };
 }
 
@@ -1340,8 +1350,10 @@ function renderBagName(){
   el.label.textContent = bagName.giftMode ? S.giftFieldLabel : S.guestFieldLabel;
   if(el.field.value!==bagName.name) el.field.value=bagName.name;
   el.field.placeholder = bagName.giftMode ? S.giftPlaceholder : '';
-  el.help.textContent = bagName.giftMode ? S.giftHelper : (S.charsRemoved || '');
+  el.help.textContent = bagName.giftMode ? S.giftHelper : '';
   el.help.hidden = !el.help.textContent;
+  el.chars.textContent = (bagName.stripped && S.charsRemoved) ? S.charsRemoved : '';
+  el.chars.hidden = !el.chars.textContent;
   el.gift.hidden = !(bagName.prefilled && !bagName.giftMode);
   const n=nameGraphemeCount(bagName.name);
   el.count.textContent=S.counter.replace('{n}',String(n));
@@ -1373,8 +1385,9 @@ function initBagNameUI(){
     <label class="tfn-check"><input type="checkbox" id="tfnBox"><span id="tfnBoxText"></span></label>
     <div class="tfn-body" id="tfnBody" hidden>
       <label class="tfn-label" id="tfnLabel" for="tfnField"></label>
-      <input class="tfn-field" id="tfnField" type="text" autocomplete="given-name" enterkeyhint="done" inputmode="text" autocapitalize="words" spellcheck="false" aria-describedby="tfnHelp tfnMeta">
+      <input class="tfn-field" id="tfnField" type="text" autocomplete="given-name" enterkeyhint="done" inputmode="text" autocapitalize="words" spellcheck="false" aria-describedby="tfnHelp tfnChars tfnMeta">
       <p class="tfn-help" id="tfnHelp" hidden></p>
+      <p class="tfn-help" id="tfnChars" role="status" hidden></p>
       <div class="tfn-meta" id="tfnMeta"><span aria-live="polite"><span id="tfnCount"></span> <span id="tfnLimit"></span></span><button type="button" class="tfn-link" id="tfnGift" hidden></button></div>
       <fieldset class="tfn-pick"><legend id="tfnPickLegend"></legend>
         <div class="tfn-opts" role="radiogroup" aria-labelledby="tfnPickLegend">
@@ -1405,13 +1418,17 @@ function initBagNameUI(){
   const field=$id('tfnField');
   $id('tfnBox').addEventListener('change',e=>{
     bagName.on=e.target.checked; bagName.blocked=null;
+    if(bagName.on) bagName.suffix=CUSTOM_NAME_DEFAULT_SUFFIX;
+    else bagName.stripped=false;
     renderBagName();
     if(bagName.on && !bagName.prefilled && !bagName.name) prefillBagName();
   });
   const onInput=()=>{
     if(field.dataset.composing==='1') return;
     bagName.touched=true; bagName.blocked=null;
+    if(nameStripsChars(field.value)) bagName.stripped=true;
     bagName.name=displayNameValue(field.value);
+    if(!bagName.name) bagName.stripped=nameStripsChars(field.value);
     renderBagName();
   };
   field.addEventListener('compositionstart',()=>{ field.dataset.composing='1'; });
@@ -1421,7 +1438,7 @@ function initBagNameUI(){
     if(r.checked && CUSTOM_NAME_SUFFIXES.includes(r.value)){ bagName.suffix=r.value; bagName.blocked=null; renderBagName(); }
   }));
   $id('tfnGift').addEventListener('click',()=>{
-    bagName.giftMode=true; bagName.prefilled=false; bagName.touched=true; bagName.name='';
+    bagName.giftMode=true; bagName.prefilled=false; bagName.touched=true; bagName.name=''; bagName.stripped=false;
     renderBagName(); field.focus({preventScroll:true});
   });
   renderBagName();

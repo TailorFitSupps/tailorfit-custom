@@ -111,7 +111,9 @@ async function main() {
       assert.strictEqual(await page.isVisible('#tfnNote').catch(() => false), false, 'Terms v3 pop-up OFF by default');
       assert.strictEqual(await page.$('#tfnNote'), null);
       assert.strictEqual(await page.$('#tfnTip'), null, 'no stale tooltip shipped');
-      assert.strictEqual(await page.$eval('#tfnHelp', (el) => el.hidden), true, 'no stale characters-removed line');
+      assert.strictEqual(await page.$eval('#tfnHelp', (el) => el.hidden), true, 'no helper in guest mode');
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.hidden), true, 'characters-removed line hidden until the field strips something');
+      assert.strictEqual(await page.$eval('#tfnPickLegend', (el) => el.textContent), 'Pick Pre, Post, or Mix');
       assert.strictEqual(await page.$eval('#tfnCount', (el) => el.textContent), '0/15');
       assert.strictEqual(await page.$eval('#tfnPreview', (el) => el.textContent), '', 'no preview without a name');
       await ctx.close();
@@ -233,7 +235,7 @@ async function main() {
       await ctx.close();
     }
 
-    // 7. Unchecking keeps the typed name and pick; re-check restores; fallback sends nothing.
+    // 7. Unchecking keeps the typed name; re-check restores it but resets the pick to Mix; fallback sends nothing.
     // Loading a blend (preset / saved / last order) never touches the name or the pick.
     {
       const { ctx, page, state } = await openPage();
@@ -248,7 +250,7 @@ async function main() {
       });
       await page.click('#tfnBox');
       assert.strictEqual(await page.inputValue('#tfnField'), 'Sam');
-      assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Post');
+      assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Mix', 're-tick resets the pick to Mix');
       await ctx.close();
     }
 
@@ -264,6 +266,50 @@ async function main() {
       await ctx.close();
     }
 
+    // 10. Re-ticking resets the picker to Mix; characters-removed line (guest and gift); brace strip in the field.
+    {
+      const { ctx, page } = await openPage();
+      await page.click('#tfnBox');
+      await page.click('.tfn-opt:has(input[value=Post])');
+      assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Post');
+      await page.click('#tfnBox');
+      await page.click('#tfnBox');
+      assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Mix', 're-tick resets the pick to Mix');
+
+      const CHARS = "Letters, numbers, spaces, and - ' . only.";
+      await page.fill('#tfnField', 'Dave');
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.hidden), true, 'clean typing shows no line');
+      await page.fill('#tfnField', "O'Brien-Smith.");
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.hidden), true, 'allowed punctuation shows no line');
+      await page.fill('#tfnField', 'Dave$');
+      assert.strictEqual(await page.inputValue('#tfnField'), 'Dave');
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.textContent), CHARS);
+      assert.strictEqual(await page.isVisible('#tfnChars'), true);
+      await page.fill('#tfnField', '');
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.hidden), true, 'cleared field clears the line');
+      await page.fill('#tfnField', 'Dave{p-10}');
+      assert.strictEqual(await page.inputValue('#tfnField'), 'Dave', 'brace group stripped with its contents');
+      assert.strictEqual(await page.isVisible('#tfnChars'), true, 'brace strip shows the line');
+      assert.strictEqual(await page.$eval('#tfnPreview', (el) => el.textContent), 'Your bag will say "Dave\'s Mix"');
+      await page.click('#tfnBox');
+      await page.click('#tfnBox');
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.hidden), true, 'untick clears the line');
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await openPage({ customer: { id: 7, first_name: 'Dave' } });
+      await page.click('#tfnBox');
+      await page.waitForFunction(() => document.getElementById('tfnField').value === 'Dave');
+      await page.click('#tfnGift');
+      assert.strictEqual(await page.$eval('#tfnHelp', (el) => el.textContent), 'For a gift? Enter their first name.');
+      await page.fill('#tfnField', 'Sam\ud83d\udcaa');
+      assert.strictEqual(await page.inputValue('#tfnField'), 'Sam');
+      assert.strictEqual(await page.isVisible('#tfnHelp'), true, 'gift helper stays');
+      assert.strictEqual(await page.isVisible('#tfnChars'), true, 'gift helper does not hide the characters-removed line');
+      assert.strictEqual(await page.$eval('#tfnChars', (el) => el.textContent), "Letters, numbers, spaces, and - ' . only.");
+      await ctx.close();
+    }
+
     // 9. Terms v3 pop-up: only behind the flag; body verbatim; link.
     {
       const { ctx, page } = await openPage({ flag: true });
@@ -273,6 +319,7 @@ async function main() {
       const text = await page.$eval('#tfnNote', (el) => el.firstChild.textContent.trim());
       assert.strictEqual(text, 'We reserve the right to review, alter, or reject custom names for whatever reason.');
       assert.strictEqual(await page.$eval('#tfnNote a', (el) => el.getAttribute('href')), '/terms#naming-your-formula');
+      assert.strictEqual(await page.$eval('#tfnNote a', (el) => el.textContent), 'Naming terms');
       await ctx.close();
     }
   } finally {
