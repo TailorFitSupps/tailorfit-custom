@@ -1156,6 +1156,285 @@ function isCustomCartItem(it){
   return n==='Custom' || n===CART_PRODUCT_NAME_BASE || n.startsWith(CART_PRODUCT_NAME_BASE+' · ');
 }
 
+/* ---------- customer name on the bag (spec §3) ----------
+ * All customer-facing copy lives in BAG_NAME_STRINGS so WebOps can paste Content's final block in one pass.
+ * `null` = placeholder: the element is not rendered until final, Compliance-rechecked copy arrives.
+ * `{Name}'s` is expanded with the possessive helper (James' Pre, Dave's Pre); `{Name}` and `{Suffix}` are plain tokens.
+ * `{n}` is the grapheme count. Never log these values or hand them to any analytics or tag manager. */
+const BAG_NAME_STRINGS = {
+  checkboxLabel: 'Put my name on my bag',
+  checkboxLabelNamed: 'Put my name on my bag (it\'ll say "{Name}\'s {Suffix}")',
+  guestFieldLabel: 'Your first name',
+  giftToggle: 'Use a different name',
+  giftFieldLabel: 'First name',
+  giftPlaceholder: 'Sam',
+  giftHelper: 'For a gift? Enter their first name.',
+  counter: '{n}/15',
+  atLimit: '15 characters max.',
+  preview: 'Your bag will say "{Name}\'s {Suffix}"',
+  emptyName: 'Add a first name, or untick to skip.',
+  denylistRejected: 'Please choose a different name.',
+  // PLACEHOLDER: Content will supply the picker label (any helper stays unset).
+  pickerLabel: 'Pre / Post / Mix',
+  // PLACEHOLDER: the Dec 2 tooltip is stale; do not ship it. Set when Content's rewrite arrives.
+  tooltip: null,
+  tooltipButtonLabel: null,
+  // PLACEHOLDER: the Dec 2 characters-removed line is stale (digits are allowed now); wait for Content's final file.
+  charsRemoved: null,
+  // Terms v3 pop-up body: verbatim, do not reword.
+  disclaimer: 'We reserve the right to review, alter, or reject custom names for whatever reason.',
+  termsLink: '/terms#naming-your-formula',
+  // Link text is a placeholder until Content supplies it.
+  termsLinkText: 'Terms',
+};
+
+// Dual-copy with UserPresets foxy-sign-cart.js (sync both; see tests/custom-name-vectors.json).
+const CUSTOM_NAME_MAX_CHARS = 15;
+const CUSTOM_NAME_SUFFIXES = Object.freeze(['Pre', 'Post', 'Mix']);
+const CUSTOM_NAME_DEFAULT_SUFFIX = 'Mix';   // Bret override: picker pre-selects Mix
+
+// Terms v3 pop-up (and copy that depends on Terms being in force): OFF until WebOps flips it.
+// Staging: define the window flag TF_NAME_DISCLAIMER as true before this script, or `data-name-disclaimer="on"` on #tf-builder.
+function bagNameDisclaimerEnabled(){
+  try{
+    if(window.TF_NAME_DISCLAIMER === true) return true;
+    const host=document.getElementById('tf-builder');
+    return !!host && host.getAttribute('data-name-disclaimer')==='on';
+  }catch(e){ return false; }
+}
+
+/* tf-name:pure:begin (extracted by tests/custom-name.test.js; keep free of DOM access) */
+function nameGraphemes(s){
+  s=String(s==null?'':s);
+  if(typeof Intl!=='undefined' && Intl.Segmenter){
+    return Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment(s),x=>x.segment);
+  }
+  return Array.from(s);
+}
+function nameGraphemeCount(s){ return nameGraphemes(s).length; }
+/** Drop graphemes from the end; never use String.length for the cap. */
+function capNameGraphemes(s,max){
+  const g=nameGraphemes(s);
+  return g.length>max ? g.slice(0,max).join('') : String(s==null?'':s);
+}
+/** Spec §2.3 steps 2-5 and leading junk (6), keeping a trailing space or apostrophe so the field stays typeable. */
+function filterNameInput(raw){
+  let s=typeof raw==='string'?raw:'';
+  s=s.normalize('NFC')
+    .replace(/[\u2018\u2019\u02BC\u0060\u00B4]/g,"'")
+    .replace(/[\u2010-\u2015\u2212]/g,'-')
+    .replace(/[\s\u200B-\u200D\u2060\uFEFF]/g,' ')
+    .replace(/[^\p{L}\p{M}\p{N} '\-.]/gu,'')
+    .replace(/ {2,}/g,' ')
+    .replace(/^[-.' ]+/,'');
+  return s;
+}
+/** Display value in the field: filtered, at most 15 graphemes. */
+function displayNameValue(raw){ return capNameGraphemes(filterNameInput(raw),CUSTOM_NAME_MAX_CHARS); }
+/** Name part sent to the signer: the full §2.3 cleaner steps 2-7, capped client-side at 15 graphemes. */
+function cleanCustomName(raw){
+  let s=filterNameInput(raw).trim();
+  s=s.replace(/'s?\s*(?:pre|post|mix)$/i,'').trim();
+  s=s.replace(/'s?$/i,'').trim();
+  if(/^(?:pre|post|mix)$/i.test(s)) s='';
+  return capNameGraphemes(s,CUSTOM_NAME_MAX_CHARS);
+}
+function possessiveName(name){ return /[sS]$/.test(name) ? name+"'" : name+"'s"; }
+function composeBagName(name,suffix){ return possessiveName(name)+' '+suffix; }
+function fillBagNameTemplate(tpl,name,suffix){
+  return String(tpl)
+    .replace(/\{Name\}(?:'s|\u2019s)/g,()=>possessiveName(name))
+    .replace(/\{Name\}/g,()=>name)
+    .replace(/\{Suffix\}/g,()=>suffix);
+}
+/** Build fields for the signer, or null on the fallback path (unchecked, blank name, no valid pick). */
+function bagNameBuildFields(st){
+  if(!st || st.on!==true) return null;
+  const customName=cleanCustomName(st.name);
+  if(!customName) return null;
+  if(!CUSTOM_NAME_SUFFIXES.includes(st.suffix)) return null;
+  return { customName, nameOnBag:true, suffix:st.suffix };
+}
+/** 'empty' | 'suffix' when the box is ticked but the build cannot be sent yet; otherwise null. */
+function bagNameBlock(st){
+  if(!st || st.on!==true) return null;
+  if(!cleanCustomName(st.name)) return 'empty';
+  if(!CUSTOM_NAME_SUFFIXES.includes(st.suffix)) return 'suffix';
+  return null;
+}
+/* tf-name:pure:end */
+
+const bagName = { on:false, name:'', suffix:CUSTOM_NAME_DEFAULT_SUFFIX, giftMode:false, prefilled:false, prefillTried:false, touched:false, blocked:null };
+
+/* First name from the existing Foxy session, in memory only (no browser storage, no UserPresets).
+ * Unverified whether either payload carries first_name; a missing one just leaves the field empty. */
+async function readFoxyFirstName(){
+  try{
+    const portal=findFoxyPortal();
+    const pn=portal && portal.customer && portal.customer.first_name;
+    if(typeof pn==='string' && pn.trim()) return pn;
+  }catch(e){}
+  try{
+    const ctrl=typeof AbortController!=='undefined' ? new AbortController() : null;
+    const timer=ctrl ? setTimeout(()=>ctrl.abort(),4000) : null;
+    try{
+      const res=await fetch('https://tailorfit.foxycart.com/s/customer',{
+        method:'GET', credentials:'include',
+        headers:{'Accept':'application/json','FOXY-API-VERSION':'1'},
+        signal:ctrl ? ctrl.signal : undefined,
+      });
+      if(!res.ok) return null;
+      const data=await res.json();
+      return (data && typeof data.first_name==='string' && data.first_name.trim()) ? data.first_name : null;
+    }finally{ if(timer) clearTimeout(timer); }
+  }catch(e){ return null; }
+}
+
+function injectBagNameCSS(){
+  if(document.getElementById('tfn-styles')) return;
+  const s=document.createElement('style'); s.id='tfn-styles';
+  s.textContent=`
+    #tf-builder .tfn{margin:0 0 12px;font-family:inherit;color:var(--text,#f2f5f4)}
+    #tf-builder .tfn *{box-sizing:border-box}
+    #tf-builder .tfn-check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:16px;line-height:1.3}
+    #tf-builder .tfn-check input{flex:0 0 24px;width:24px;height:24px;margin:0;accent-color:var(--teal,#5fb8b8);cursor:pointer}
+    #tf-builder .tfn-body[hidden]{display:none}
+    #tf-builder .tfn-body{padding:4px 0 2px}
+    #tf-builder .tfn-label{display:block;font-size:14px;font-weight:700;margin:6px 0}
+    #tf-builder .tfn-field{display:block;width:100%;min-height:44px;padding:10px 12px;font-size:16px;border-radius:12px;border:1.5px solid var(--line,#34393a);background:var(--panel-2,#171b1b);color:inherit;outline:none}
+    #tf-builder .tfn-field:focus{border-color:var(--teal,#5fb8b8);box-shadow:0 0 0 3px rgba(95,184,184,.18)}
+    #tf-builder .tfn-meta{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted,#7e8585);margin-top:4px;min-height:18px}
+    #tf-builder .tfn-help{font-size:13px;color:var(--muted,#7e8585);margin:4px 0 0}
+    #tf-builder .tfn-link{min-height:44px;padding:0;border:none;background:none;color:var(--teal,#5fb8b8);font-size:14px;text-decoration:underline;cursor:pointer}
+    #tf-builder .tfn-pick{border:none;margin:8px 0 0;padding:0}
+    #tf-builder .tfn-pick legend{font-size:14px;font-weight:700;padding:0;margin:0 0 6px}
+    #tf-builder .tfn-opts{display:flex;gap:8px}
+    #tf-builder .tfn-opt{flex:1 1 0;position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;border:1.5px solid var(--line,#34393a);border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+    #tf-builder .tfn-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+    #tf-builder .tfn-opt:has(input:checked){border-color:var(--teal,#5fb8b8);background:rgba(95,184,184,.16);color:#fff}
+    #tf-builder .tfn-opt:has(input:focus-visible){box-shadow:0 0 0 3px rgba(95,184,184,.35)}
+    #tf-builder .tfn-preview{font-size:15px;font-weight:700;margin:10px 0 0;min-height:22px}
+    #tf-builder .tfn-note{font-size:13px;line-height:1.4;margin:10px 0 0;padding:10px 12px;border:1.5px solid var(--line,#34393a);border-radius:12px;background:var(--panel-2,#171b1b)}
+    #tf-builder .tfn-note a{color:var(--teal,#5fb8b8)}
+    #tf-builder .tfn-err{font-size:14px;color:#ffb4a8;margin:8px 0 0}
+    #tf-builder .tfn-info{min-width:44px;min-height:44px;border:none;background:none;color:var(--teal,#5fb8b8);font-size:18px;cursor:pointer}
+  `;
+  document.head.appendChild(s);
+}
+
+function bagNameEls(){
+  const q=id=>document.getElementById(id);
+  return { box:q('tfnBox'), boxText:q('tfnBoxText'), body:q('tfnBody'), field:q('tfnField'), label:q('tfnLabel'),
+    help:q('tfnHelp'), gift:q('tfnGift'), count:q('tfnCount'), limit:q('tfnLimit'), preview:q('tfnPreview'),
+    err:q('tfnErr'), note:q('tfnNote'), tip:q('tfnTip') };
+}
+
+function renderBagName(){
+  const el=bagNameEls(); if(!el.box) return;
+  const S=BAG_NAME_STRINGS;
+  const cleaned=cleanCustomName(bagName.name);
+  const shown=bagName.on && cleaned && CUSTOM_NAME_SUFFIXES.includes(bagName.suffix);
+  el.body.hidden=!bagName.on;
+  el.box.checked=bagName.on;
+  el.boxText.textContent = (shown ? fillBagNameTemplate(S.checkboxLabelNamed,cleaned,bagName.suffix) : S.checkboxLabel);
+  el.label.textContent = bagName.giftMode ? S.giftFieldLabel : S.guestFieldLabel;
+  if(el.field.value!==bagName.name) el.field.value=bagName.name;
+  el.field.placeholder = bagName.giftMode ? S.giftPlaceholder : '';
+  el.help.textContent = bagName.giftMode ? S.giftHelper : (S.charsRemoved || '');
+  el.help.hidden = !el.help.textContent;
+  el.gift.hidden = !(bagName.prefilled && !bagName.giftMode);
+  const n=nameGraphemeCount(bagName.name);
+  el.count.textContent=S.counter.replace('{n}',String(n));
+  el.limit.textContent = n>=CUSTOM_NAME_MAX_CHARS ? S.atLimit : '';
+  document.querySelectorAll('#tfnBody input[name="tfnSuffix"]').forEach(r=>{ r.checked = r.value===bagName.suffix; });
+  el.preview.textContent = shown ? fillBagNameTemplate(S.preview,cleaned,bagName.suffix) : '';
+  if(bagName.blocked==='empty') el.err.textContent=S.emptyName; else el.err.textContent='';
+  el.err.hidden=!el.err.textContent;
+  if(el.note) el.note.hidden=!bagName.on;
+}
+
+async function prefillBagName(){
+  if(bagName.prefillTried) return;
+  bagName.prefillTried=true;
+  const first=await readFoxyFirstName();
+  if(!first || bagName.touched || bagName.name) return;
+  const v=displayNameValue(first);
+  if(!cleanCustomName(v)) return;
+  bagName.name=v; bagName.prefilled=true;
+  renderBagName();
+}
+
+function initBagNameUI(){
+  const btn=$id('addCart'); if(!btn || !btn.parentNode || $id('tfBagName')) return;
+  injectBagNameCSS();
+  const S=BAG_NAME_STRINGS;
+  const wrap=document.createElement('div'); wrap.id='tfBagName'; wrap.className='tfn';
+  wrap.innerHTML=`
+    <label class="tfn-check"><input type="checkbox" id="tfnBox"><span id="tfnBoxText"></span></label>
+    <div class="tfn-body" id="tfnBody" hidden>
+      <label class="tfn-label" id="tfnLabel" for="tfnField"></label>
+      <input class="tfn-field" id="tfnField" type="text" autocomplete="given-name" enterkeyhint="done" inputmode="text" autocapitalize="words" spellcheck="false" aria-describedby="tfnHelp tfnMeta">
+      <p class="tfn-help" id="tfnHelp" hidden></p>
+      <div class="tfn-meta" id="tfnMeta"><span aria-live="polite"><span id="tfnCount"></span> <span id="tfnLimit"></span></span><button type="button" class="tfn-link" id="tfnGift" hidden></button></div>
+      <fieldset class="tfn-pick"><legend id="tfnPickLegend"></legend>
+        <div class="tfn-opts" role="radiogroup" aria-labelledby="tfnPickLegend">
+          ${CUSTOM_NAME_SUFFIXES.map(v=>`<label class="tfn-opt"><input type="radio" name="tfnSuffix" value="${v}"><span>${v}</span></label>`).join('')}
+        </div>
+      </fieldset>
+      <p class="tfn-preview" id="tfnPreview" aria-live="polite"></p>
+      <p class="tfn-err" id="tfnErr" role="alert" hidden></p>
+    </div>`;
+  btn.parentNode.insertBefore(wrap,btn);
+  $id('tfnPickLegend').textContent=S.pickerLabel;
+  $id('tfnGift').textContent=S.giftToggle;
+  const body=$id('tfnBody');
+  if(S.tooltip && S.tooltipButtonLabel){
+    const tip=document.createElement('button'); tip.type='button'; tip.id='tfnTip'; tip.className='tfn-info';
+    tip.textContent='\u24D8'; tip.setAttribute('aria-label',S.tooltipButtonLabel); tip.setAttribute('aria-expanded','false');
+    const tipNote=document.createElement('p'); tipNote.className='tfn-note'; tipNote.id='tfnTipNote'; tipNote.hidden=true; tipNote.textContent=S.tooltip;
+    tip.addEventListener('click',()=>{ tipNote.hidden=!tipNote.hidden; tip.setAttribute('aria-expanded',String(!tipNote.hidden)); });
+    $id('tfnLabel').after(tip); body.insertBefore(tipNote,$id('tfnField'));
+  }
+  if(bagNameDisclaimerEnabled()){
+    const note=document.createElement('p'); note.className='tfn-note'; note.id='tfnNote'; note.setAttribute('role','note'); note.hidden=true;
+    note.appendChild(document.createTextNode(S.disclaimer+' '));
+    const a=document.createElement('a'); a.href=S.termsLink; a.textContent=S.termsLinkText; a.target='_blank'; a.rel='noopener';
+    note.appendChild(a);
+    body.insertBefore(note,$id('tfnPreview'));
+  }
+  const field=$id('tfnField');
+  $id('tfnBox').addEventListener('change',e=>{
+    bagName.on=e.target.checked; bagName.blocked=null;
+    renderBagName();
+    if(bagName.on && !bagName.prefilled && !bagName.name) prefillBagName();
+  });
+  const onInput=()=>{
+    if(field.dataset.composing==='1') return;
+    bagName.touched=true; bagName.blocked=null;
+    bagName.name=displayNameValue(field.value);
+    renderBagName();
+  };
+  field.addEventListener('compositionstart',()=>{ field.dataset.composing='1'; });
+  field.addEventListener('compositionend',()=>{ field.dataset.composing='0'; onInput(); });
+  field.addEventListener('input',onInput);
+  document.querySelectorAll('#tfnBody input[name="tfnSuffix"]').forEach(r=>r.addEventListener('change',()=>{
+    if(r.checked && CUSTOM_NAME_SUFFIXES.includes(r.value)){ bagName.suffix=r.value; bagName.blocked=null; renderBagName(); }
+  }));
+  $id('tfnGift').addEventListener('click',()=>{
+    bagName.giftMode=true; bagName.prefilled=false; bagName.touched=true; bagName.name='';
+    renderBagName(); field.focus({preventScroll:true});
+  });
+  renderBagName();
+}
+
+/** Blocks Add to Cart when the box is ticked but the name or pick is missing. Shows copy inline. */
+function bagNameBlocksCart(){
+  bagName.blocked=bagNameBlock(bagName);
+  renderBagName();
+  if(bagName.blocked) $id('tfnField')?.focus({preventScroll:true});
+  return !!bagName.blocked;
+}
+
 /* ---------- cart (#5 weight + #6 name/code + HMAC sign; no item_category) ---------- */
 const SIGN_CART_TIMEOUT_MS = 8000;
 // Match shop/ready-made callers (WebOps paste scripts): short unobtrusive copy near the button.
@@ -1196,6 +1475,8 @@ function buildSignPayload(){
       ingredients:selected.map(s=>({name:s.name,dosage:s.dosage})),
       flavor,
       displayPrice:formatCartPrice(calcPrice(pricedItems())+flavorPrice()),
+      // Named path only: cleaned name part + pick. Never the composed name; unchecked/blank sends nothing extra.
+      ...(bagNameBuildFields(bagName) || {}),
     },
   };
 }
@@ -1227,6 +1508,7 @@ function restoreAddCartButton(){
 async function addToCart(){
   if(selected.length<3 || !flavor){ toast(selected.length<3?'Add at least 3 ingredients':'Choose a flavor'); return; }
   const btn=$id('addCart');
+  if(bagNameBlocksCart()) return;
   if(btn) btn.disabled=true;
   clearSignError(btn);
   try{
@@ -1426,6 +1708,7 @@ document.addEventListener('DOMContentLoaded', function(){
   // before DOMContentLoaded, so getElementById('search') is that SVG group, not this input.
   const s=searchInput(); if(s){ s.placeholder=`Search ${INGREDIENTS.length} ingredients — caffeine, creatine, magnesium…`; s.setAttribute('enterkeyhint','search'); s.setAttribute('autocomplete','off'); }
   renderPresets(); renderFlavors(); renderCatalog(); renderSummary();
+  initBagNameUI();
 
   s?.addEventListener('input', e=>{ search=e.target.value.toLowerCase().trim(); renderCatalog(); });
   document.querySelectorAll('#chips .chip').forEach(c=>c.addEventListener('click',()=>{ document.querySelectorAll('#chips .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); activeFilter=c.dataset.f; renderCatalog(); }));

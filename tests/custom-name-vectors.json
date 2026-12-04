@@ -1,0 +1,372 @@
+{
+ "_meta": "Shared golden vectors for custom bag names. Same file lives in UserPresets (PR1) and tailorfit-custom (PR2). expect.name = signed cart name; status 400 = server rejects (builder instead caps to 15 graphemes via clientCapped / refuses to send via clientBlocked). Fallback = today's 'Custom Blend · <Flavor>'.",
+ "vectors": [
+  {
+   "id": "L1",
+   "customName": "Christopher",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Christopher's Pre"
+   }
+  },
+  {
+   "id": "L2",
+   "customName": "Mary-Katherine",
+   "nameOnBag": true,
+   "suffix": "Post",
+   "expect": {
+    "status": 200,
+    "name": "Mary-Katherine's Post"
+   }
+  },
+  {
+   "id": "L3",
+   "customName": "Abcdefghijklmnop",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 400,
+    "clientCapped": "Abcdefghijklmno"
+   },
+   "note": "16 chars: server 400, never truncated; builder display caps at 15"
+  },
+  {
+   "id": "L4",
+   "customName": "ééééééééééééééé",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "ééééééééééééééé's Pre"
+   },
+   "note": "15 decomposed graphemes accepted; NFC output"
+  },
+  {
+   "id": "L5",
+   "customName": "éééééééééééééééé",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 400,
+    "clientCapped": "ééééééééééééééé"
+   }
+  },
+  {
+   "id": "L6",
+   "customName": "José-Luis",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "José-Luis' Pre"
+   }
+  },
+  {
+   "id": "L7",
+   "customName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 400,
+    "clientCapped": "aaaaaaaaaaaaaaa"
+   },
+   "note": "raw UTF-16 length > 100"
+  },
+  {
+   "id": "L8",
+   "customName": "  Mo  ",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Mo's Pre"
+   }
+  },
+  {
+   "id": "L9a",
+   "customName": "Dave",
+   "nameOnBag": false,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "fallback": true
+   },
+   "note": "unchecked: suffix ignored",
+   "nameOnBagOmitted": false
+  },
+  {
+   "id": "L10a",
+   "customName": "",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "fallback": true
+   }
+  },
+  {
+   "id": "L10b",
+   "customName": "...",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "fallback": true
+   }
+  },
+  {
+   "id": "N1",
+   "customName": "O'Brien",
+   "nameOnBag": true,
+   "suffix": "Mix",
+   "expect": {
+    "status": 200,
+    "name": "O'Brien's Mix"
+   }
+  },
+  {
+   "id": "N2",
+   "customName": "Mary-Kate",
+   "nameOnBag": true,
+   "suffix": "Post",
+   "expect": {
+    "status": 200,
+    "name": "Mary-Kate's Post"
+   }
+  },
+  {
+   "id": "N3",
+   "customName": "J.R.",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "J.R.'s Pre"
+   }
+  },
+  {
+   "id": "N4",
+   "customName": "James",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "James' Pre"
+   }
+  },
+  {
+   "id": "N5a",
+   "customName": "James's",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "James' Pre"
+   }
+  },
+  {
+   "id": "N5b",
+   "customName": "James'",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "James' Pre"
+   }
+  },
+  {
+   "id": "N6",
+   "customName": "Dave's Pre",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Pre"
+   }
+  },
+  {
+   "id": "N6b",
+   "customName": "Dave' Mix",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Pre"
+   }
+  },
+  {
+   "id": "N7",
+   "customName": "Zoë’s",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Zoë's Pre"
+   }
+  },
+  {
+   "id": "N8",
+   "customName": "Dave2",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Dave2's Pre"
+   }
+  },
+  {
+   "id": "N8b",
+   "customName": "Dave💪",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Pre"
+   }
+  },
+  {
+   "id": "N8c",
+   "customName": "Dave<>&\"{}|\\/,",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Pre"
+   }
+  },
+  {
+   "id": "N9",
+   "customName": "--OPEN--",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "OPEN--'s Pre"
+   },
+   "note": "leading dashes dropped; never signed as ||open"
+  },
+  {
+   "id": "N10a",
+   "customName": "Pre",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "fallback": true
+   }
+  },
+  {
+   "id": "N10b",
+   "customName": "post",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "fallback": true
+   }
+  },
+  {
+   "id": "N10c",
+   "customName": "MIX",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "fallback": true
+   }
+  },
+  {
+   "id": "N11a",
+   "customName": "Dave",
+   "nameOnBag": true,
+   "suffix": "Recovery",
+   "expect": {
+    "status": 400,
+    "clientBlocked": true
+   }
+  },
+  {
+   "id": "N11b",
+   "customName": "Dave",
+   "nameOnBag": true,
+   "suffix": "pre",
+   "expect": {
+    "status": 400,
+    "clientBlocked": true
+   }
+  },
+  {
+   "id": "N11c",
+   "customName": "Dave",
+   "nameOnBag": true,
+   "suffix": "PRE",
+   "expect": {
+    "status": 400,
+    "clientBlocked": true
+   }
+  },
+  {
+   "id": "N12",
+   "customName": "Chris",
+   "nameOnBag": true,
+   "suffix": "Mix",
+   "expect": {
+    "status": 200,
+    "name": "Chris' Mix"
+   }
+  },
+  {
+   "id": "T1a",
+   "customName": "Dave",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Pre"
+   }
+  },
+  {
+   "id": "T1b",
+   "customName": "Dave",
+   "nameOnBag": true,
+   "suffix": "Post",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Post"
+   }
+  },
+  {
+   "id": "T1c",
+   "customName": "Dave",
+   "nameOnBag": true,
+   "suffix": "Mix",
+   "expect": {
+    "status": 200,
+    "name": "Dave's Mix"
+   }
+  },
+  {
+   "id": "J1",
+   "customName": "José",
+   "nameOnBag": true,
+   "suffix": "Mix",
+   "expect": {
+    "status": 200,
+    "name": "José's Mix"
+   }
+  },
+  {
+   "id": "S1",
+   "customName": "Chris S",
+   "nameOnBag": true,
+   "suffix": "Pre",
+   "expect": {
+    "status": 200,
+    "name": "Chris S' Pre"
+   },
+   "note": "uppercase S possessive"
+  }
+ ]
+}
