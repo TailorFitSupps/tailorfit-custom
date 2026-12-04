@@ -1178,7 +1178,8 @@ const BAG_NAME_STRINGS = {
   tooltip: null,
   tooltipButtonLabel: null,
   charsRemoved: 'Letters, numbers, spaces, and - \' . only.',
-  // Terms v3 pop-up body: verbatim, do not reword.
+  disclaimerButtonLabel: 'About custom names',
+  // Terms v3 note body (opens from the \u24D8 next to the checkbox): verbatim, do not reword.
   disclaimer: 'We reserve the right to review, alter, or reject custom names for whatever reason.',
   termsLink: '/terms#naming-your-formula',
   termsLinkText: 'Naming terms',
@@ -1306,6 +1307,8 @@ function injectBagNameCSS(){
   s.textContent=`
     #tf-builder .tfn{margin:0 0 12px;font-family:inherit;color:var(--text,#f2f5f4)}
     #tf-builder .tfn *{box-sizing:border-box}
+    #tf-builder .tfn-row{display:flex;align-items:center;gap:4px}
+    #tf-builder .tfn-row .tfn-check{flex:1 1 auto;min-width:0}
     #tf-builder .tfn-check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:16px;line-height:1.3}
     #tf-builder .tfn-check input{flex:0 0 24px;width:24px;height:24px;margin:0;accent-color:var(--teal,#5fb8b8);cursor:pointer}
     #tf-builder .tfn-body[hidden]{display:none}
@@ -1327,7 +1330,8 @@ function injectBagNameCSS(){
     #tf-builder .tfn-note{font-size:13px;line-height:1.4;margin:10px 0 0;padding:10px 12px;border:1.5px solid var(--line,#34393a);border-radius:12px;background:var(--panel-2,#171b1b)}
     #tf-builder .tfn-note a{color:var(--teal,#5fb8b8)}
     #tf-builder .tfn-err{font-size:14px;color:#ffb4a8;margin:8px 0 0}
-    #tf-builder .tfn-info{min-width:44px;min-height:44px;border:none;background:none;color:var(--teal,#5fb8b8);font-size:18px;cursor:pointer}
+    #tf-builder .tfn-info{flex:0 0 44px;width:44px;min-height:44px;border:none;background:none;color:var(--teal,#5fb8b8);font-size:20px;line-height:1;cursor:pointer}
+    #tf-builder .tfn-info:focus-visible{outline:2px solid var(--teal,#5fb8b8);outline-offset:-2px;border-radius:12px}
   `;
   document.head.appendChild(s);
 }
@@ -1336,7 +1340,7 @@ function bagNameEls(){
   const q=id=>document.getElementById(id);
   return { box:q('tfnBox'), boxText:q('tfnBoxText'), body:q('tfnBody'), field:q('tfnField'), label:q('tfnLabel'),
     help:q('tfnHelp'), chars:q('tfnChars'), gift:q('tfnGift'), count:q('tfnCount'), limit:q('tfnLimit'), preview:q('tfnPreview'),
-    err:q('tfnErr'), note:q('tfnNote'), tip:q('tfnTip') };
+    err:q('tfnErr') };
 }
 
 function renderBagName(){
@@ -1362,7 +1366,6 @@ function renderBagName(){
   el.preview.textContent = shown ? fillBagNameTemplate(S.preview,cleaned,bagName.suffix) : '';
   if(bagName.blocked==='empty') el.err.textContent=S.emptyName; else el.err.textContent='';
   el.err.hidden=!el.err.textContent;
-  if(el.note) el.note.hidden=!bagName.on;
 }
 
 async function prefillBagName(){
@@ -1382,7 +1385,7 @@ function initBagNameUI(){
   const S=BAG_NAME_STRINGS;
   const wrap=document.createElement('div'); wrap.id='tfBagName'; wrap.className='tfn';
   wrap.innerHTML=`
-    <label class="tfn-check"><input type="checkbox" id="tfnBox"><span id="tfnBoxText"></span></label>
+    <div class="tfn-row" id="tfnRow"><label class="tfn-check"><input type="checkbox" id="tfnBox"><span id="tfnBoxText"></span></label></div>
     <div class="tfn-body" id="tfnBody" hidden>
       <label class="tfn-label" id="tfnLabel" for="tfnField"></label>
       <input class="tfn-field" id="tfnField" type="text" autocomplete="given-name" enterkeyhint="done" inputmode="text" autocapitalize="words" spellcheck="false" aria-describedby="tfnHelp tfnChars tfnMeta">
@@ -1401,19 +1404,18 @@ function initBagNameUI(){
   $id('tfnPickLegend').textContent=S.pickerLabel;
   $id('tfnGift').textContent=S.giftToggle;
   const body=$id('tfnBody');
-  if(S.tooltip && S.tooltipButtonLabel){
-    const tip=document.createElement('button'); tip.type='button'; tip.id='tfnTip'; tip.className='tfn-info';
-    tip.textContent='\u24D8'; tip.setAttribute('aria-label',S.tooltipButtonLabel); tip.setAttribute('aria-expanded','false');
-    const tipNote=document.createElement('p'); tipNote.className='tfn-note'; tipNote.id='tfnTipNote'; tipNote.hidden=true; tipNote.textContent=S.tooltip;
-    tip.addEventListener('click',()=>{ tipNote.hidden=!tipNote.hidden; tip.setAttribute('aria-expanded',String(!tipNote.hidden)); });
-    $id('tfnLabel').after(tip); body.insertBefore(tipNote,$id('tfnField'));
-  }
   if(bagNameDisclaimerEnabled()){
+    const tip=document.createElement('button'); tip.type='button'; tip.id='tfnTip'; tip.className='tfn-info';
+    tip.textContent='\u24D8'; tip.setAttribute('aria-label',S.disclaimerButtonLabel); tip.setAttribute('aria-expanded','false'); tip.setAttribute('aria-controls','tfnNote');
     const note=document.createElement('p'); note.className='tfn-note'; note.id='tfnNote'; note.setAttribute('role','note'); note.hidden=true;
     note.appendChild(document.createTextNode(S.disclaimer+' '));
     const a=document.createElement('a'); a.href=S.termsLink; a.textContent=S.termsLinkText; a.target='_blank'; a.rel='noopener';
     note.appendChild(a);
-    body.insertBefore(note,$id('tfnPreview'));
+    const setOpen=open=>{ note.hidden=!open; tip.setAttribute('aria-expanded',String(open)); };
+    tip.addEventListener('click',()=>setOpen(note.hidden));
+    wrap.addEventListener('keydown',e=>{ if(e.key==='Escape' && !note.hidden){ setOpen(false); tip.focus({preventScroll:true}); } });
+    $id('tfnRow').appendChild(tip);
+    $id('tfnRow').after(note);
   }
   const field=$id('tfnField');
   $id('tfnBox').addEventListener('change',e=>{

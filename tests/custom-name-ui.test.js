@@ -110,7 +110,7 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => window.scrollY), y0, 'checking the box does not scroll the page');
       assert.strictEqual(await page.isVisible('#tfnNote').catch(() => false), false, 'Terms v3 pop-up OFF by default');
       assert.strictEqual(await page.$('#tfnNote'), null);
-      assert.strictEqual(await page.$('#tfnTip'), null, 'no stale tooltip shipped');
+      assert.strictEqual(await page.$('#tfnTip'), null, 'no info icon while the disclaimer flag is OFF');
       assert.strictEqual(await page.$eval('#tfnHelp', (el) => el.hidden), true, 'no helper in guest mode');
       assert.strictEqual(await page.$eval('#tfnChars', (el) => el.hidden), true, 'characters-removed line hidden until the field strips something');
       assert.strictEqual(await page.$eval('#tfnPickLegend', (el) => el.textContent), 'Pick Pre, Post, or Mix');
@@ -310,16 +310,37 @@ async function main() {
       await ctx.close();
     }
 
-    // 9. Terms v3 pop-up: only behind the flag; body verbatim; link.
+    // 9. Terms v3 note: only behind the flag; opens from the info icon next to the checkbox; body verbatim; link.
     {
       const { ctx, page } = await openPage({ flag: true });
-      assert.strictEqual(await page.isVisible('#tfnNote'), false, 'hidden while the box is unchecked');
-      await page.click('#tfnBox');
-      assert.strictEqual(await page.isVisible('#tfnNote'), true);
+      assert.strictEqual(await page.isVisible('#tfnNote'), false, 'not an always-visible note');
+      assert.strictEqual(await page.isVisible('#tfnBody'), false, 'box still unchecked');
+      const tip = await page.$eval('#tfnTip', (el) => ({
+        aria: el.getAttribute('aria-label'), expanded: el.getAttribute('aria-expanded'), text: el.textContent,
+        w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height, sameRow: el.parentElement.id === 'tfnRow' && !!el.parentElement.querySelector('#tfnBox'),
+        insideLabel: !!el.closest('label'),
+      }));
+      assert.strictEqual(tip.text, '\u24D8');
+      assert.strictEqual(tip.aria, 'About custom names');
+      assert.strictEqual(tip.expanded, 'false');
+      assert.ok(tip.sameRow && !tip.insideLabel, 'icon sits next to the checkbox, outside its label');
+      assert.ok(tip.w >= 44 && tip.h >= 44, `icon tap target >= 44px (${tip.w}x${tip.h})`);
+      await page.click('#tfnTip');
+      assert.strictEqual(await page.isChecked('#tfnBox'), false, 'tapping the icon does not tick the box');
+      assert.strictEqual(await page.isVisible('#tfnNote'), true, 'opens on tap');
+      assert.strictEqual(await page.getAttribute('#tfnTip', 'aria-expanded'), 'true');
       const text = await page.$eval('#tfnNote', (el) => el.firstChild.textContent.trim());
       assert.strictEqual(text, 'We reserve the right to review, alter, or reject custom names for whatever reason.');
       assert.strictEqual(await page.$eval('#tfnNote a', (el) => el.getAttribute('href')), '/terms#naming-your-formula');
       assert.strictEqual(await page.$eval('#tfnNote a', (el) => el.textContent), 'Naming terms');
+      await page.click('#tfnTip');
+      assert.strictEqual(await page.isVisible('#tfnNote'), false, 'closes on second tap');
+      await page.click('#tfnTip');
+      await page.keyboard.press('Escape');
+      assert.strictEqual(await page.isVisible('#tfnNote'), false, 'Escape closes');
+      await page.click('#tfnBox');
+      assert.strictEqual(await page.isVisible('#tfnNote'), false, 'ticking the box does not open it');
+      assert.strictEqual(await page.isVisible('#tfnTip'), true, 'icon stays beside the checked box');
       await ctx.close();
     }
   } finally {

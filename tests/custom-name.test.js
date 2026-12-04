@@ -153,6 +153,7 @@ assert.ok(/tooltip: null,/.test(ui) && /tooltipButtonLabel: null,/.test(ui), 'no
 assert.ok(ui.includes("pickerLabel: 'Pick Pre, Post, or Mix',"), 'picker label (FT3-A)');
 assert.ok(ui.includes("charsRemoved: 'Letters, numbers, spaces, and - \\' . only.',"), 'characters-removed line (FT3-A)');
 assert.ok(ui.includes("termsLinkText: 'Naming terms',"), 'terms link text (FT3-A)');
+assert.ok(ui.includes("disclaimerButtonLabel: 'About custom names',"), 'info icon has an accessible name');
 assert.ok(!/PLACEHOLDER/.test(ui), 'no PLACEHOLDER comments left in the strings block');
 assert.ok(!/Letters, spaces, and - ' \. only/.test(src), 'stale characters-removed line absent');
 assert.ok(!/Custom (Pre|Post|Mix)/.test(ui), 'no stale "Custom Pre/Post/Mix" fallback promise');
