@@ -10,7 +10,8 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'custom-supplement.js'), 'utf8');
-const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, 'custom-name-vectors.json'), 'utf8')).vectors;
+const vectors_all = JSON.parse(fs.readFileSync(path.join(__dirname, 'custom-name-vectors.json'), 'utf8'));
+const vectors = vectors_all.vectors;
 
 const m = src.match(/\/\* tf-name:pure:begin[^\n]*\*\/([\s\S]*?)\/\* tf-name:pure:end \*\//);
 assert.ok(m, 'pure block markers present');
@@ -32,28 +33,60 @@ const api = ctx.api;
 
 const compose = (name, suffix) => api.composeBagName(api.cleanCustomName(name), suffix);
 
+function materialize(input) {
+  const out = { ...input };
+  if (out.customName && typeof out.customName === 'object') out.customName = out.customName.repeat.repeat(out.customName.times);
+  return out;
+}
+const firstGraphemes = (str, n) => Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(str), (x) => x.segment).slice(0, n).join('');
+
+// Shared with UserPresets PR 1 (byte-identical file). Server-only expectations (params, code, signature, deny-list,
+// golden URL) are not asserted here; the builder-side reading of each outcome is:
+//   name      -> same cleaned name part + suffix composes to the signed name
+//   fallback  -> the builder sends no name fields (blank name is blocked inline when the box is ticked)
+//   status400 -> the builder never sends it: over-long names are capped to 15 graphemes in the field and payload,
+//                invalid / missing suffix is not sendable.
 for (const v of vectors) {
-  const st = { on: v.nameOnBag === true, name: v.customName, suffix: v.suffix };
+  const input = materialize(v.input);
+  const st = { on: input.nameOnBag === true, name: typeof input.customName === 'string' ? input.customName : '', suffix: input.suffix };
   const fields = api.bagNameBuildFields(st);
   const e = v.expect;
-  if (e.fallback) {
-    assert.strictEqual(fields, null, `${v.id}: fallback sends no name fields`);
-  } else if (e.status === 200) {
+  if (e.name !== undefined) {
     assert.ok(fields, `${v.id}: named path`);
-    assert.strictEqual(compose(fields.customName, fields.suffix), e.name, `${v.id}: composed name`);
-    assert.strictEqual(fields.nameOnBag, true);
+    assert.deepStrictEqual(Object.keys(fields).sort(), ['customName', 'nameOnBag', 'suffix'], `${v.id}: only name fields are sent`);
+    const composed = api.composeBagName(fields.customName, fields.suffix);
+    assert.strictEqual(composed, e.name, `${v.id}: composed name`);
+    if (e.nameIsNfc) assert.strictEqual(composed, composed.normalize('NFC'), `${v.id}: NFC`);
     assert.ok(api.nameGraphemeCount(fields.customName) <= 15, `${v.id}: sent name part within cap`);
-  } else if (e.clientCapped !== undefined) {
-    const cleaned = api.cleanCustomName(v.customName);
-    assert.strictEqual(cleaned, e.clientCapped.normalize('NFC'), `${v.id}: builder truncates display, never sends > 15`);
-    assert.ok(api.nameGraphemeCount(cleaned) <= 15);
-    assert.ok(api.nameGraphemeCount(api.displayNameValue(v.customName)) <= 15, `${v.id}: field never shows > 15`);
-  } else if (e.clientBlocked) {
-    assert.strictEqual(fields, null, `${v.id}: builder never sends a free-typed or case-variant suffix`);
-    assert.strictEqual(api.bagNameBlock(st), 'suffix', `${v.id}: add to cart waits for a valid pick`);
+  } else if (e.fallback) {
+    assert.strictEqual(fields, null, `${v.id}: fallback sends no name fields`);
+  } else if (e.status === 400) {
+    const overLong = st.on && (e.error === 'Name is too long (max 15 characters)' || st.name.length > 100);
+    if (overLong) {
+      const cleaned = api.cleanCustomName(st.name);
+      assert.ok(api.nameGraphemeCount(cleaned) <= 15, `${v.id}: builder never sends > 15 graphemes`);
+      assert.ok(api.nameGraphemeCount(api.displayNameValue(st.name)) <= 15, `${v.id}: field never shows > 15`);
+      const uncapped = api.filterNameInput(st.name).trim();
+      assert.strictEqual(cleaned, firstGraphemes(uncapped.replace(/\s*'s?\s*(?:pre|post|mix)$/i, '').replace(/'s?$/i, '').trim(), 15), `${v.id}: capped by dropping from the end`);
+    } else {
+      assert.strictEqual(fields, null, `${v.id}: builder never sends an invalid or missing suffix`);
+      assert.strictEqual(api.bagNameBlock(st), 'suffix', `${v.id}: add to cart waits for a valid pick`);
+    }
   } else {
-    assert.fail(`${v.id}: unhandled vector shape`);
+    assert.fail(`${v.id}: unhandled expectation shape`);
   }
+}
+
+// Deny-list vectors (server feature, ships OFF): builder composes the toggle-off outputs identically and carries
+// the same 400 copy in its strings block.
+for (const d of vectors_all.denylist) {
+  const st = { on: true, name: d.input.customName, suffix: d.input.suffix };
+  const f = api.bagNameBuildFields(st);
+  assert.strictEqual(api.composeBagName(f.customName, f.suffix), d.toggleOff.name, `${d.id}: toggle-off name`);
+}
+assert.ok(src.includes("denylistRejected: 'Please choose a different name.',"), 'deny-list 400 copy matches the signer');
+for (const r of vectors_all.signatureRoundTrip) {
+  assert.strictEqual(compose(r.customName, r.suffix), r.name, `round-trip name ${r.name}`);
 }
 
 // Possessive helper: s/S -> apostrophe only.

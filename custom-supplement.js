@@ -1234,7 +1234,7 @@ function displayNameValue(raw){ return capNameGraphemes(filterNameInput(raw),CUS
 /** Name part sent to the signer: the full §2.3 cleaner steps 2-7, capped client-side at 15 graphemes. */
 function cleanCustomName(raw){
   let s=filterNameInput(raw).trim();
-  s=s.replace(/'s?\s*(?:pre|post|mix)$/i,'').trim();
+  s=s.replace(/\s*'s?\s*(?:pre|post|mix)$/i,'');
   s=s.replace(/'s?$/i,'').trim();
   if(/^(?:pre|post|mix)$/i.test(s)) s='';
   return capNameGraphemes(s,CUSTOM_NAME_MAX_CHARS);
