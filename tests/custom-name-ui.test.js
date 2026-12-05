@@ -248,6 +248,10 @@ async function main() {
         applyBlend([{ name: 'Caffeine', dosage: 0.2 }, { name: 'Citrulline', dosage: 6 }, { name: 'Creatine Monohydrate', dosage: 5 }], 'Mango');
         loadLastOrderFromItem({ name: 'Dave\'s Pre', options: [{ name: 'Ingredient1', value: 'Caffeine - 200mg' }, { name: 'Flavor', value: 'Mango' }] });
       });
+      // Phase 2 F3: replacing a started blend asks first; confirm so the load completes.
+      await page.waitForSelector('#tfm-replace.open');
+      await page.click('[data-tfm-replace-yes]');
+      await page.waitForFunction(() => !document.getElementById('tfm-replace')?.classList.contains('open'));
       await page.click('#tfnBox');
       assert.strictEqual(await page.inputValue('#tfnField'), 'Sam');
       assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Mix', 're-tick resets the pick to Mix');
