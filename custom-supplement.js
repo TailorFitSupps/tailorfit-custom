@@ -36,6 +36,21 @@ const PACKAGING_GRAMS = 21;
 const CART_PRODUCT_CODE = 'tf-custom';
 const CART_PRODUCT_NAME_BASE = 'Custom Blend';
 
+/* Phone / builder UX copy (Phase 2). Verbatim — do not reword. */
+const TF_STRINGS = {
+  UNDO_LABEL: 'Undo',
+  UNDO_DONE_TOAST: 'Back in your blend',
+  CLEAR_BLEND_LABEL: 'Clear blend',
+  CLEAR_DONE_TOAST: 'Blend cleared',
+  REPLACE_CONFIRM_TITLE: 'Replace your blend?',
+  REPLACE_CONFIRM_BODY: "Loading {preset} swaps out the {count} ingredients you've picked.",
+  REPLACE_CONFIRM_BODY_ONE: "Loading {preset} swaps out the 1 ingredient you've picked.",
+  REPLACE_CONFIRM_YES: 'Replace it',
+  REPLACE_CONFIRM_NO: 'Keep mine',
+  DOSE_DECREASE_ARIA: 'Decrease {name} dose',
+  DOSE_INCREASE_ARIA: 'Increase {name} dose',
+};
+
 const pricing = {
   base: 15,
   rarity: { low: 2.5, mid: 2.0, high: 1.75, premium: 1.5 },
@@ -769,7 +784,7 @@ function parseDoseToGrams(label) {
   return s.endsWith("mg") ? num / 1000 : num; // "g" or bare = grams
 }
 
-function loadLastOrder() {
+function loadLastOrder(returnFocusEl) {
   getCustomerIdFromPortal().then(customerId => {
     if (!customerId) { alert("Please log in to load your last order."); return; }
     ensureSessionToken().then(sessionToken => {
@@ -784,7 +799,7 @@ function loadLastOrder() {
             alert("Your last order was one of our ready-made blends — you can re-order it from the Shop.");
             return;
           }
-          if (!loadLastOrderFromItem(customItem)) {
+          if (!loadLastOrderFromItem(customItem, returnFocusEl)) {
             alert("We couldn't read the ingredients from your last order.");
           }
         })
@@ -815,6 +830,8 @@ let selected = [];               // [{name, dosage(g/serving)}]
 let flavor = null;               // flavor name
 let INGREDIENTS = [], FLAVORS = [], PRESETS = [], byName = {};
 let activeFilter = 'all', search = '';
+let undoSnapshot = null;         // one-level undo: {selected, flavor}
+let replaceConfirmReturnFocus = null;
 const presetCache = new Map();   // slug -> [ingredient names]
 const CAT_ORDER = ["Energy & Focus","Specialty Ingredients","Amino Acids","Creatine","Hydration & Electrolytes","Recovery & Sleep","Vitamins & Minerals","Carbs & Extras"];
 
@@ -966,7 +983,7 @@ function renderPresets(){
       <button class="apply">Load this blend</button>
     </div>`).join('');
   rail.querySelectorAll('.preset-card').forEach(c=>{
-    const load=()=>applyPreset(PRESETS[+c.dataset.i]);
+    const load=()=>applyPreset(PRESETS[+c.dataset.i], c);
     c.addEventListener('click', load);
     c.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); load(); } });
     c.querySelector('.info')?.addEventListener('click', e=>{ e.stopPropagation(); e.preventDefault(); c.classList.toggle('desc-open'); });
@@ -989,8 +1006,8 @@ function renderUserPresets(loggedIn){
     html+=`<button class="up-btn ghost" id="loadLastOrderBtn">↺ Load last order</button>`;
     if(!Object.values(presets).some(Boolean)) html=`<span class="login-note">No saved blends yet — build one and tap <b>Save as preset</b>.</span>`+html;
     el.innerHTML=html;
-    ['1','2','3'].forEach(slot=>{ const p=presets['p'+slot]; const b=el.querySelector(`.up-btn[data-slot="${slot}"]`); if(p&&b) b.addEventListener('click',()=>loadUserPreset(slot,p)); });
-    el.querySelector('#loadLastOrderBtn')?.addEventListener('click',()=>loadLastOrder());
+    ['1','2','3'].forEach(slot=>{ const p=presets['p'+slot]; const b=el.querySelector(`.up-btn[data-slot="${slot}"]`); if(p&&b) b.addEventListener('click',e=>loadUserPreset(slot,p,e.currentTarget)); });
+    el.querySelector('#loadLastOrderBtn')?.addEventListener('click',e=>loadLastOrder(e.currentTarget));
   });
 }
 function showLoginPrompt(){ renderUserPresets(false); }
@@ -998,16 +1015,58 @@ function populateUserPresets(){ renderUserPresets(true); }
 function syncPresetUIWithLogin(){ checkFoxyLoginStatus().then(li=>{ renderUserPresets(li); updateSaveButton(li); }); }
 
 /* ---------- apply a blend (shared by presets / saved / last order) ---------- */
+function snapshotBlend(){ return { selected: selected.map(s=>({name:s.name, dosage:s.dosage})), flavor }; }
+function blendItemsKey(items){
+  return (items||[]).map(it=>`${it.name}\0${Number(it.dosage)}`).sort().join('\n');
+}
+function incomingBlendDiffers(items, flavorName){
+  if(blendItemsKey(selected) !== blendItemsKey(items)) return true;
+  if(flavorName!=null && flavorName!=='' && flavorName!==flavor) return true;
+  return false;
+}
+function replaceConfirmBody(presetName, count){
+  const tpl = count===1 ? TF_STRINGS.REPLACE_CONFIRM_BODY_ONE : TF_STRINGS.REPLACE_CONFIRM_BODY;
+  return tpl.replace('{preset}', presetName).replace('{count}', String(count));
+}
+function openReplaceConfirm(presetName, onYes, returnFocusEl){
+  buildNativeModals();
+  injectPhase2CSS();
+  const ov=$id('tfm-replace');
+  if(!ov) return onYes();
+  replaceConfirmReturnFocus = returnFocusEl || document.activeElement;
+  const body=ov.querySelector('.tfm-replace-body');
+  if(body) body.textContent = replaceConfirmBody(presetName, selected.length);
+  const yes=ov.querySelector('[data-tfm-replace-yes]');
+  const no=ov.querySelector('[data-tfm-replace-no]');
+  const finish=(apply)=>{
+    const focusEl = replaceConfirmReturnFocus;
+    replaceConfirmReturnFocus = null; // so closeModal does not double-restore
+    closeModal(ov);
+    if(apply) onYes();
+    if(focusEl && typeof focusEl.focus==='function'){ try{ focusEl.focus(); }catch(e){} }
+  };
+  if(yes){ yes.onclick = ()=>finish(true); }
+  if(no){ no.onclick = ()=>finish(false); }
+  openModalEl(ov);
+  (yes||no)?.focus();
+}
+function confirmReplaceThen(presetName, items, flavorName, onApply, returnFocusEl){
+  const run=()=>{ onApply(); };
+  if(!selected.length || !incomingBlendDiffers(items, flavorName)){ run(); return; }
+  openReplaceConfirm(presetName, run, returnFocusEl);
+}
 function applyBlend(items, flavorName){
   selected = (items||[]).filter(it=>byName[it.name]).map(it=>({name:it.name, dosage:it.dosage}));
   if(flavorName){ const f=FLAVORS.find(x=>x.name===flavorName); flavor = f ? f.name : flavor; }
   renderCatalog(); renderFlavors(); renderSummary();
   $id('tf-builder')?.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-function applyPreset(p){
+function applyPreset(p, returnFocusEl){
   const finish=names=>{
     const items=[]; names.forEach((nm,idx)=>{ const dose=p.amounts[idx]; if(nm&&dose>0&&byName[nm]) items.push({name:nm,dosage:dose}); });
-    applyBlend(items, null); toast(`Loaded “${p.name}” — ${items.length} ingredients`);
+    confirmReplaceThen(p.name||'preset', items, null, ()=>{
+      applyBlend(items, null); toast(`Loaded “${p.name}” — ${items.length} ingredients`);
+    }, returnFocusEl);
   };
   const cached=presetCache.get(p.slug);
   if(cached&&cached.length){ finish(cached); return; }
@@ -1019,11 +1078,15 @@ function applyPreset(p){
     });
   } else { finish(Array.from(p.el.querySelectorAll('.preset-ingredient')).map(i=>(i.dataset.name||'').trim()).filter(Boolean)); }
 }
-function loadUserPreset(slot, presetData){
-  applyBlend((presetData.ingredients||[]).map(i=>({name:i.name,dosage:i.dosage})), presetData.flavor||null);
-  toast(`Loaded “${presetData.name||'preset'}”`);
+function loadUserPreset(slot, presetData, returnFocusEl){
+  const items=(presetData.ingredients||[]).map(i=>({name:i.name,dosage:i.dosage}));
+  const flavorName=presetData.flavor||null;
+  confirmReplaceThen(presetData.name||'preset', items, flavorName, ()=>{
+    applyBlend(items, flavorName);
+    toast(`Loaded “${presetData.name||'preset'}”`);
+  }, returnFocusEl);
 }
-function loadLastOrderFromItem(item){
+function loadLastOrderFromItem(item, returnFocusEl){
   const items=[];
   (item.options||[]).forEach(opt=>{
     if(!/^Ingredient\d+$/i.test(opt.name)) return;
@@ -1033,21 +1096,74 @@ function loadLastOrderFromItem(item){
   });
   if(!items.length) return false;
   const fo=(item.options||[]).find(o=>o.name==='Flavor');
-  applyBlend(items, fo?fo.value:null); toast('Loaded your last order'); return true;
+  const flavorName=fo?fo.value:null;
+  confirmReplaceThen('your last order', items, flavorName, ()=>{
+    applyBlend(items, flavorName); toast('Loaded your last order');
+  }, returnFocusEl);
+  return true;
 }
 
 /* ---------- render: catalog ---------- */
-function ingredientMatches(ing){ if(search && !ing.name.toLowerCase().includes(search)) return false; return activeFilter==='all' ? true : ing.type.includes(activeFilter); }
+function nameMatchesSearch(ing){ return !!(search && ing.name.toLowerCase().includes(search)); }
+function descMatchesSearch(ing){ return !!(search && String(ing.blurb||'').toLowerCase().includes(search)); }
+function ingredientMatches(ing){
+  if(search && !nameMatchesSearch(ing) && !descMatchesSearch(ing)) return false;
+  return activeFilter==='all' ? true : ing.type.includes(activeFilter);
+}
+function sortSearchMatches(list){
+  if(!search) return list;
+  return list.slice().sort((a,b)=>{
+    const an=nameMatchesSearch(a)?0:1, bn=nameMatchesSearch(b)?0:1;
+    return an-bn;
+  });
+}
 function renderCatalog(){
   const root=$id('catalog'); if(!root) return;
-  const cats=CAT_ORDER.slice(); INGREDIENTS.forEach(i=>{ if(i.cat && !cats.includes(i.cat)) cats.push(i.cat); });
   let html='', shown=0;
-  cats.forEach(cat=>{
-    const list=INGREDIENTS.filter(i=>i.cat===cat && ingredientMatches(i)); if(!list.length) return; shown+=list.length;
-    html+=`<div class="cat-group"><div class="cat-title">${esc(cat)}<span class="ln"></span><span style="color:var(--muted);font-weight:700">${list.length}</span></div><div class="cards">${list.map(cardHTML).join('')}</div></div>`;
-  });
+  if(search){
+    // Flat list while searching so name matches always sort above description-only hits.
+    const list=sortSearchMatches(INGREDIENTS.filter(ingredientMatches));
+    shown=list.length;
+    if(shown) html=`<div class="cat-group"><div class="cards">${list.map(cardHTML).join('')}</div></div>`;
+  } else {
+    const cats=CAT_ORDER.slice(); INGREDIENTS.forEach(i=>{ if(i.cat && !cats.includes(i.cat)) cats.push(i.cat); });
+    cats.forEach(cat=>{
+      const list=INGREDIENTS.filter(i=>i.cat===cat && ingredientMatches(i)); if(!list.length) return; shown+=list.length;
+      html+=`<div class="cat-group"><div class="cat-title">${esc(cat)}<span class="ln"></span><span style="color:var(--muted);font-weight:700">${list.length}</span></div><div class="cards">${list.map(cardHTML).join('')}</div></div>`;
+    });
+  }
   root.innerHTML = shown ? html : `<div style="padding:40px;text-align:center;color:var(--muted)">No ingredients match “${esc(search)}”.</div>`;
   wireCards();
+}
+function doseStepperHTML(name){
+  const dec=TF_STRINGS.DOSE_DECREASE_ARIA.replace('{name}', name);
+  const inc=TF_STRINGS.DOSE_INCREASE_ARIA.replace('{name}', name);
+  return `<div class="dose-stepper">
+      <button type="button" class="dose-btn dose-dec" aria-label="${esc(dec)}">−</button>
+      <input type="range">
+      <button type="button" class="dose-btn dose-inc" aria-label="${esc(inc)}">+</button>
+    </div>`;
+}
+function wireDoseStepper(root, range, upd){
+  const dec=root.querySelector('.dose-dec'), inc=root.querySelector('.dose-inc');
+  function syncDisabled(){
+    const v=parseFloat(range.value), min=parseFloat(range.min), max=parseFloat(range.max);
+    if(dec) dec.disabled = !(v>min);
+    if(inc) inc.disabled = !(v<max);
+  }
+  function step(dir){
+    const min=parseFloat(range.min), max=parseFloat(range.max), stepAmt=parseFloat(range.step)||1;
+    let next=parseFloat(range.value) + dir*stepAmt;
+    if(!(next>=min) || next<min) next=min;
+    if(!(next<=max) || next>max) next=max;
+    range.value=String(next);
+    // Reuse the same path as a slider drag (input listener → upd).
+    range.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+  dec?.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); if(!dec.disabled) step(-1); });
+  inc?.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); if(!inc.disabled) step(1); });
+  const origUpd=upd;
+  return function wrappedUpd(){ origUpd(); syncDisabled(); };
 }
 function cardHTML(ing){
   const sel=selected.find(s=>s.name===ing.name);
@@ -1060,7 +1176,7 @@ function cardHTML(ing){
     <div class="range">Dose range ${fmtDose(ing.min)} – ${fmtDose(ing.max)}</div>
     <div class="editor">
       <div class="dose-row"><span class="lbl">Your dose</span><span class="dose-val">—</span></div>
-      <input type="range">
+      ${doseStepperHTML(ing.name)}
       <div class="suggested"></div>
       ${impacts?`<div class="flavor-impact">${impacts}</div>`:''}
       <button class="confirm">${sel?'Update dose':'Add to blend'}</button>
@@ -1080,8 +1196,9 @@ function wireCards(){
       range.value = existing ? (isMg?existing.dosage*1000:existing.dosage) : sd;
       sug.textContent=`Suggested ≈ ${fmtDose(ing.suggested!=null?ing.suggested:(ing.min+ing.max)/2)}`; upd();
     }
-    function upd(){ const g=toG(parseFloat(range.value)); val.textContent=fmtDose(g);
-      const pct=((range.value-range.min)/((range.max-range.min)||1))*100; range.style.backgroundSize=`${pct}% 100%`; }
+    let upd=()=>{ const g=toG(parseFloat(range.value)); val.textContent=fmtDose(g);
+      const pct=((range.value-range.min)/((range.max-range.min)||1))*100; range.style.backgroundSize=`${pct}% 100%`; };
+    upd = wireDoseStepper(card.querySelector('.dose-stepper')||card, range, upd);
     range.addEventListener('input',upd);
     card.querySelector('.add').addEventListener('click',e=>{ e.stopPropagation();
       const open=card.classList.contains('open'); document.querySelectorAll('#tf-builder .icard.open').forEach(c=>c.classList.remove('open'));
@@ -1097,7 +1214,55 @@ function addToBlend(name,dosage){
   if(card){ card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
   toast(isNew?`Added ${name}`:`Updated ${name}`);
 }
-function removeFromBlend(name){ selected=selected.filter(s=>s.name!==name); renderCatalog(); renderSummary(); toast(`Removed ${name}`); }
+function restoreUndoSnapshot(){
+  if(!undoSnapshot) return;
+  selected = undoSnapshot.selected.map(s=>({name:s.name, dosage:s.dosage}));
+  flavor = undoSnapshot.flavor;
+  undoSnapshot = null;
+  renderCatalog(); renderFlavors(); renderSummary();
+  toast(TF_STRINGS.UNDO_DONE_TOAST);
+}
+function removeFromBlend(name){
+  undoSnapshot = snapshotBlend();
+  selected=selected.filter(s=>s.name!==name);
+  renderCatalog(); renderSummary();
+  toast(`Removed ${name}`, { actionLabel: TF_STRINGS.UNDO_LABEL, onAction: restoreUndoSnapshot, duration: 6000 });
+}
+function clearBlend(){
+  if(!selected.length) return;
+  undoSnapshot = snapshotBlend();
+  selected = [];
+  renderCatalog(); renderFlavors(); renderSummary();
+  toast(TF_STRINGS.CLEAR_DONE_TOAST, { actionLabel: TF_STRINGS.UNDO_LABEL, onAction: restoreUndoSnapshot, duration: 6000 });
+}
+function syncClearBlendButton(){
+  injectPhase2CSS();
+  const list=$id('blendList'); if(!list) return;
+  let head = $id('tfBlendHead');
+  if(!head){
+    const existing = Array.from(document.querySelectorAll('#tf-builder h1, #tf-builder h2, #tf-builder h3, #tf-builder h4, #tf-builder .blend-title, #tf-builder [data-blend-heading]'))
+      .find(el => /your\s*blend/i.test((el.textContent||'').replace(/\s+/g,' ')));
+    if(existing){
+      head = document.createElement('div'); head.id='tfBlendHead'; head.className='tf-blend-head';
+      existing.parentNode.insertBefore(head, existing);
+      head.appendChild(existing);
+    } else {
+      head = document.createElement('div'); head.id='tfBlendHead'; head.className='tf-blend-head';
+      const title=document.createElement('h3'); title.className='tf-blend-title'; title.textContent='Your Blend';
+      head.appendChild(title);
+      list.parentNode?.insertBefore(head, list);
+    }
+  }
+  let btn=$id('tfClearBlend');
+  if(!btn){
+    btn=document.createElement('button');
+    btn.type='button'; btn.id='tfClearBlend'; btn.className='tf-clear-blend';
+    btn.textContent=TF_STRINGS.CLEAR_BLEND_LABEL;
+    btn.addEventListener('click', e=>{ e.preventDefault(); clearBlend(); });
+    head.appendChild(btn);
+  }
+  btn.hidden = selected.length===0;
+}
 
 /* ---------- render: flavors + summary ---------- */
 function renderFlavors(){
@@ -1107,6 +1272,7 @@ function renderFlavors(){
 }
 function renderSummary(){
   injectBlendCSS();
+  syncClearBlendButton();
   const list=$id('blendList');
   if(list){
     list.innerHTML=selected.map(s=>`
@@ -1119,7 +1285,7 @@ function renderSummary(){
           </span>
         </div>
         <div class="bl-editor">
-          <input type="range" aria-label="Dose">
+          ${doseStepperHTML(s.name)}
           <div class="bl-editrow"><span class="bl-suggested"></span><span class="bl-doseval"></span></div>
         </div>
       </li>`).join('');
@@ -1545,9 +1711,48 @@ async function addToCart(){
 window.addEventListener('pageshow', ()=>{ restoreAddCartButton(); });
 
 /* ---------- toast + drawer ---------- */
-function toast(msg){ const wrap=$id('toasts'); if(!wrap) return; const t=document.createElement('div'); t.className='toast'; t.innerHTML=`<span class="ic">✓</span>${esc(msg)}`; wrap.appendChild(t); setTimeout(()=>t.remove(),2800); }
+function toast(msg, opts){
+  const wrap=$id('toasts'); if(!wrap) return;
+  injectPhase2CSS();
+  const t=document.createElement('div');
+  const hasAction = !!(opts && opts.actionLabel && typeof opts.onAction==='function');
+  t.className = hasAction ? 'toast tf-action-toast' : 'toast';
+  if(hasAction){
+    t.innerHTML=`<span class="ic">✓</span><span class="tf-toast-msg">${esc(msg)}</span><button type="button" class="tf-toast-action">${esc(opts.actionLabel)}</button>`;
+    const btn=t.querySelector('.tf-toast-action');
+    btn?.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); clearTimeout(t._tfTimer); t.remove(); opts.onAction(); });
+  } else {
+    t.innerHTML=`<span class="ic">✓</span>${esc(msg)}`;
+  }
+  wrap.appendChild(t);
+  const ms = (opts && opts.duration) || (hasAction ? 6000 : 2800);
+  t._tfTimer = setTimeout(()=>t.remove(), ms);
+}
 function openDrawer(){ $id('catalogPanel')?.classList.add('open'); document.body.classList.add('tf-drawer-open'); }
 function closeDrawer(){ $id('catalogPanel')?.classList.remove('open'); document.body.classList.remove('tf-drawer-open'); }
+
+function injectPhase2CSS(){
+  if(document.getElementById('tfb-phase2-styles')) return;
+  const s=document.createElement('style'); s.id='tfb-phase2-styles';
+  s.textContent=`
+    .tf-toast-wrap .toast.tf-action-toast,
+    #toasts .toast.tf-action-toast{pointer-events:auto}
+    .tf-action-toast{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .tf-action-toast .tf-toast-action{pointer-events:auto;border:none;background:#f6f60b;color:#171a16;font-weight:800;padding:0 14px;min-height:44px;border-radius:999px;cursor:pointer}
+    #tf-builder .tf-blend-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    #tf-builder .tf-clear-blend{border:none;background:transparent;color:var(--muted,#7e8585);font-weight:700;font-size:13px;min-height:44px;padding:0 8px;cursor:pointer;text-decoration:underline}
+    #tf-builder .tf-clear-blend:hover{color:var(--teal,#2f6f66)}
+    #tf-builder .dose-stepper{display:flex;align-items:center;gap:8px;width:100%}
+    #tf-builder .dose-stepper input[type=range]{flex:1;min-width:0}
+    #tf-builder .dose-btn{width:44px;height:44px;min-width:44px;min-height:44px;border:1.5px solid var(--line,#34393a);background:var(--panel-hi,#272c2c);color:#fff;font-size:20px;line-height:1;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+    #tf-builder .dose-btn:disabled{opacity:.4;cursor:default}
+    #tfm-replace .tfm-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    #tfm-replace .tfm-actions button{flex:1;min-height:44px;border-radius:999px;font-weight:800;cursor:pointer;padding:12px 14px;font-size:14px}
+    #tfm-replace [data-tfm-replace-no]{border:1.5px solid #34393a;background:transparent;color:#f2f5f4}
+    #tfm-replace [data-tfm-replace-yes]{border:none;background:#2f6f66;color:#fff}
+  `;
+  document.head.appendChild(s);
+}
 
 function injectBlendCSS(){
   if(document.getElementById('tfb-blend-styles')) return;
@@ -1601,14 +1806,15 @@ function wireBlendEditors(list){
       range.value = cur ? (isMg?cur.dosage*1000:cur.dosage) : min;
       sug.textContent=`Range ${fmtDose(ing.min)} – ${fmtDose(ing.max)}`; upd();
     }
-    function upd(){
+    let upd=()=>{
       const g=toG(parseFloat(range.value));
       doseVal.textContent=fmtDose(g);
       range.style.backgroundSize=`${((range.value-range.min)/((range.max-range.min)||1))*100}% 100%`;
       const idx=selected.findIndex(s=>s.name===name); if(idx!==-1) selected[idx].dosage=g;  // live-commit
       const ds=item.querySelector('.ds'); if(ds) ds.textContent=fmtDose(g);
       updateStats();  // refresh price/calories/serving without rebuilding the list
-    }
+    };
+    upd = wireDoseStepper(item.querySelector('.dose-stepper')||item, range, upd);
     range.addEventListener('input',upd);
     editBtn.addEventListener('click',e=>{
       e.stopPropagation();
@@ -1649,10 +1855,21 @@ function injectModalCSS(){
   document.head.appendChild(s);
 }
 function openModalEl(el){ if(el) el.classList.add('open'); }
-function closeModal(el){ if(el) el.classList.remove('open'); }
+function closeModal(el){
+  if(!el) return;
+  const wasOpen=el.classList.contains('open');
+  el.classList.remove('open');
+  // Escape / backdrop / X on replace confirm count as No (restore focus, no apply).
+  if(wasOpen && el.id==='tfm-replace' && replaceConfirmReturnFocus){
+    const focusEl=replaceConfirmReturnFocus;
+    replaceConfirmReturnFocus=null;
+    if(focusEl && typeof focusEl.focus==='function'){ try{ focusEl.focus(); }catch(e){} }
+  }
+}
 function buildNativeModals(){
   if(document.getElementById('tfm-login')) return;
   injectModalCSS();
+  injectPhase2CSS();
   const wrap=document.createElement('div'); wrap.id='tfm-modals';
   wrap.innerHTML=`
     <div class="tfm-overlay" id="tfm-login" role="dialog" aria-modal="true" aria-label="Log in">
@@ -1670,6 +1887,18 @@ function buildNativeModals(){
           <div class="tfm-slot"><input id="tfm-preset-2" type="text" maxlength="40" placeholder="Preset 2"></div>
           <div class="tfm-slot"><input id="tfm-preset-3" type="text" maxlength="40" placeholder="Preset 3"></div>
           <button class="tfm-save" id="tfm-save-btn" type="button">Save preset</button>
+        </div>
+      </div>
+    </div>
+    <div class="tfm-overlay" id="tfm-replace" role="dialog" aria-modal="true" aria-labelledby="tfm-replace-title">
+      <div class="tfm-panel">
+        <div class="tfm-head"><h3 id="tfm-replace-title">${esc(TF_STRINGS.REPLACE_CONFIRM_TITLE)}</h3><button class="tfm-x" type="button" data-tfm-close aria-label="Close">×</button></div>
+        <div class="tfm-body">
+          <p class="tfm-note tfm-replace-body"></p>
+          <div class="tfm-actions">
+            <button type="button" data-tfm-replace-no>${esc(TF_STRINGS.REPLACE_CONFIRM_NO)}</button>
+            <button type="button" data-tfm-replace-yes>${esc(TF_STRINGS.REPLACE_CONFIRM_YES)}</button>
+          </div>
         </div>
       </div>
     </div>`;
