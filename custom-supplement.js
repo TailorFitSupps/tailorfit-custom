@@ -1471,28 +1471,30 @@ function injectBagNameCSS(){
   if(document.getElementById('tfn-styles')) return;
   const s=document.createElement('style'); s.id='tfn-styles';
   s.textContent=`
-    #tf-builder .tfn{margin:0 0 12px;font-family:inherit;color:var(--text,#f2f5f4)}
+    #tf-builder .tfn{margin:10px 0 4px;font-family:inherit;color:var(--text,#f2f5f4)}
+    #tf-builder .tfn-pick-host[hidden]{display:none}
+    #tf-builder .tfn-pick-host{margin:4px 0 6px}
     #tf-builder .tfn *{box-sizing:border-box}
     #tf-builder .tfn-row{display:flex;align-items:center;gap:4px}
     #tf-builder .tfn-row .tfn-check{flex:1 1 auto;min-width:0}
     #tf-builder .tfn-check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:16px;line-height:1.3}
     #tf-builder .tfn-check input{flex:0 0 24px;width:24px;height:24px;margin:0;accent-color:var(--teal,#5fb8b8);cursor:pointer}
     #tf-builder .tfn-body[hidden]{display:none}
-    #tf-builder .tfn-body{padding:4px 0 2px}
+    #tf-builder .tfn-body{padding:2px 0 0}
     #tf-builder .tfn-label{display:block;font-size:14px;font-weight:700;margin:6px 0}
     #tf-builder .tfn-field{display:block;width:100%;min-height:44px;padding:10px 12px;font-size:16px;border-radius:12px;border:1.5px solid var(--line,#34393a);background:var(--panel-2,#171b1b);color:inherit;outline:none}
     #tf-builder .tfn-field:focus{border-color:var(--teal,#5fb8b8);box-shadow:0 0 0 3px rgba(95,184,184,.18)}
     #tf-builder .tfn-meta{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted,#7e8585);margin-top:4px;min-height:18px}
     #tf-builder .tfn-help{font-size:13px;color:var(--muted,#7e8585);margin:4px 0 0}
     #tf-builder .tfn-link{min-height:44px;padding:0;border:none;background:none;color:var(--teal,#5fb8b8);font-size:14px;text-decoration:underline;cursor:pointer}
-    #tf-builder .tfn-pick{border:none;margin:8px 0 0;padding:0}
-    #tf-builder .tfn-pick legend{font-size:14px;font-weight:700;padding:0;margin:0 0 6px}
+    #tf-builder .tfn-pick{border:none;margin:6px 0 0;padding:0}
+    #tf-builder .tfn-pick legend{font-size:14px;font-weight:700;padding:0;margin:0 0 4px}
     #tf-builder .tfn-opts{display:flex;gap:8px}
-    #tf-builder .tfn-opt{flex:1 1 0;position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;border:1.5px solid var(--line,#34393a);border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+    #tf-builder .tfn-opt{flex:1 1 0;position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;height:44px;padding:0 8px;border:1.5px solid var(--line,#34393a);border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
     #tf-builder .tfn-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
     #tf-builder .tfn-opt:has(input:checked){border-color:var(--teal,#5fb8b8);background:rgba(95,184,184,.16);color:#fff}
     #tf-builder .tfn-opt:has(input:focus-visible){box-shadow:0 0 0 3px rgba(95,184,184,.35)}
-    #tf-builder .tfn-preview{font-size:15px;font-weight:700;margin:10px 0 0;min-height:22px}
+    #tf-builder .tfn-preview{font-size:15px;font-weight:700;margin:6px 0 0;min-height:22px}
     #tf-builder .tfn-note{font-size:13px;line-height:1.4;margin:10px 0 0;padding:10px 12px;border:1.5px solid var(--line,#34393a);border-radius:12px;background:var(--panel-2,#171b1b)}
     #tf-builder .tfn-note a{color:var(--teal,#5fb8b8)}
     #tf-builder .tfn-err{font-size:14px;color:#ffb4a8;margin:8px 0 0}
@@ -1515,6 +1517,7 @@ function renderBagName(){
   const cleaned=cleanCustomName(bagName.name);
   const shown=bagName.on && cleaned && CUSTOM_NAME_SUFFIXES.includes(bagName.suffix);
   el.body.hidden=!bagName.on;
+  const pickHost=$id('tfBagPick'); if(pickHost) pickHost.hidden=!bagName.on;
   el.box.checked=bagName.on;
   el.boxText.textContent = (shown ? fillBagNameTemplate(S.checkboxLabelNamed,cleaned,bagName.suffix) : S.checkboxLabel);
   el.label.textContent = bagName.giftMode ? S.giftFieldLabel : S.guestFieldLabel;
@@ -1528,7 +1531,7 @@ function renderBagName(){
   const n=nameGraphemeCount(bagName.name);
   el.count.textContent=S.counter.replace('{n}',String(n));
   el.limit.textContent = n>=CUSTOM_NAME_MAX_CHARS ? S.atLimit : '';
-  document.querySelectorAll('#tfnBody input[name="tfnSuffix"]').forEach(r=>{ r.checked = r.value===bagName.suffix; });
+  document.querySelectorAll('input[name="tfnSuffix"]').forEach(r=>{ r.checked = r.value===bagName.suffix; });
   el.preview.textContent = shown ? fillBagNameTemplate(S.preview,cleaned,bagName.suffix) : '';
   if(bagName.blocked==='empty') el.err.textContent=S.emptyName; else el.err.textContent='';
   el.err.hidden=!el.err.textContent;
@@ -1566,7 +1569,21 @@ function initBagNameUI(){
       <p class="tfn-preview" id="tfnPreview" aria-live="polite"></p>
       <p class="tfn-err" id="tfnErr" role="alert" hidden></p>
     </div>`;
-  btn.parentNode.insertBefore(wrap,btn);
+  const flavors=$id('flavors');
+  if(flavors && flavors.parentNode){
+    const pick=wrap.querySelector('.tfn-pick');
+    const pickHost=document.createElement('div');
+    pickHost.id='tfBagPick';
+    pickHost.className='tfn tfn-pick-host';
+    pickHost.hidden=true;
+    if(pick) pickHost.appendChild(pick);
+    const label=flavors.previousElementSibling;
+    const before=(label && label.classList.contains('flavor-label')) ? label : flavors;
+    flavors.parentNode.insertBefore(pickHost, before);
+    const choose=flavors.parentNode.querySelector('[data-choose-flavor], #chooseFlavor, .choose-flavor');
+    const after=(choose && choose!==flavors && (flavors.compareDocumentPosition(choose) & Node.DOCUMENT_POSITION_FOLLOWING)) ? choose : flavors;
+    after.parentNode.insertBefore(wrap, after.nextSibling);
+  } else btn.parentNode.insertBefore(wrap,btn);
   $id('tfnPickLegend').textContent=S.pickerLabel;
   $id('tfnGift').textContent=S.giftToggle;
   const body=$id('tfnBody');
@@ -1602,7 +1619,7 @@ function initBagNameUI(){
   field.addEventListener('compositionstart',()=>{ field.dataset.composing='1'; });
   field.addEventListener('compositionend',()=>{ field.dataset.composing='0'; onInput(); });
   field.addEventListener('input',onInput);
-  document.querySelectorAll('#tfnBody input[name="tfnSuffix"]').forEach(r=>r.addEventListener('change',()=>{
+  document.querySelectorAll('input[name="tfnSuffix"]').forEach(r=>r.addEventListener('change',()=>{
     if(r.checked && CUSTOM_NAME_SUFFIXES.includes(r.value)){ bagName.suffix=r.value; bagName.blocked=null; renderBagName(); }
   }));
   $id('tfnGift').addEventListener('click',()=>{
@@ -1754,12 +1771,243 @@ function injectPhase2CSS(){
   document.head.appendChild(s);
 }
 
+function stickyCartDesktop(){
+  return !!(window.matchMedia && window.matchMedia('(min-width: 992px)').matches);
+}
+
+function syncStickyCartBar(){
+  const bar=$id('tfStickyBar'); if(!bar) return;
+  const cart=$id('addCart');
+  const sub=$id('subtotal');
+  const amt=$id('tfStickyAmt');
+  const mirror=$id('tfStickyCart');
+  if(amt && sub) amt.textContent=sub.textContent;
+  if(mirror && cart){ mirror.disabled=!!cart.disabled; mirror.textContent=cart.textContent; }
+  updateStickyCartBar();
+}
+
+function rectsOverlap(a, b){
+  return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+}
+
+function stickyFootOnScreen(foot, summary){
+  if(!foot) return false;
+  const fr=foot.getBoundingClientRect();
+  if(!(fr.height > 0 && fr.bottom > 0 && fr.top < window.innerHeight)) return false;
+  if(!summary) return true;
+  const sr=summary.getBoundingClientRect();
+  const top=Math.max(0, sr.top);
+  const bottom=Math.min(window.innerHeight, sr.bottom);
+  return fr.bottom > top && fr.top < bottom;
+}
+
+function stickyBarCoversControls(barBox){
+  if(!barBox || barBox.width < 1 || barBox.height < 1) return false;
+  const summary=document.querySelector('#tf-builder .summary');
+  const sr=summary ? summary.getBoundingClientRect() : null;
+  // Whole page: anything clickable under the bar counts, not a hand-maintained selector list.
+  const nodes=document.querySelectorAll('a, button, input, select, textarea, summary, [role="button"], [tabindex]');
+  for(const el of nodes){
+    if(el.closest && el.closest('#tfStickyBar')) continue;
+    if(el.disabled || el.getAttribute('aria-hidden')==='true') continue;
+    const cs=getComputedStyle(el);
+    if(cs.visibility==='hidden' || cs.display==='none' || cs.pointerEvents==='none') continue;
+    // Fixed vendor/site chrome (Webflow badge, chat widgets, etc.) coexists with the bar;
+    // only in-flow page controls count as covered content.
+    if(cs.position==='fixed') continue;
+    const r=el.getBoundingClientRect();
+    if(r.width < 1 || r.height < 1) continue;
+    const cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
+    if(!(cx >= barBox.left && cx <= barBox.right && cy >= barBox.top && cy <= barBox.bottom)) continue;
+    // Ignore clipped overflow inside the summary scrollport; those controls are not clickable.
+    if(sr && el.closest && el.closest('#tf-builder .summary')){
+      if(cy < sr.top || cy > sr.bottom - 0.5 || cx < sr.left || cx > sr.right) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+function stickyBuilderArea(){
+  // The catalog+summary layout is the builder; the preset rail sits below it inside #tf-builder.
+  return document.querySelector('#tf-builder .layout') || $id('tf-builder');
+}
+
+function stickyBuilderCoversBar(barBox){
+  const area=stickyBuilderArea();
+  if(!area || !barBox) return false;
+  const box=area.getBoundingClientRect();
+  // Keep the bar only while the builder layout still reaches into the bar strip.
+  return box.bottom > barBox.top + 0.5;
+}
+
+function setStickySummaryClearance(on, heightPx){
+  const summary=document.querySelector('#tf-builder .summary');
+  const builder=$id('tf-builder');
+  if(builder){
+    builder.classList.toggle('tf-sticky-pad', on);
+    if(on) builder.style.setProperty('--tf-sticky-h', heightPx+'px');
+    else builder.style.removeProperty('--tf-sticky-h');
+  }
+  if(!summary) return;
+  summary.classList.toggle('tf-sticky-clear', on);
+  if(!on){
+    summary.style.removeProperty('--tf-sticky-h');
+    summary.style.removeProperty('max-height');
+    return;
+  }
+  summary.style.setProperty('--tf-sticky-h', heightPx+'px');
+  // Size to the space actually above the bar at the current sticky top. Never force a
+  // taller panel than fits, or the summary spills under the fixed bar.
+  const applyMax=()=>{
+    const top=Math.max(0, summary.getBoundingClientRect().top);
+    const maxH=Math.max(0, Math.floor(window.innerHeight - heightPx - top - 2));
+    summary.style.setProperty('max-height', maxH+'px', 'important');
+  };
+  applyMax();
+  applyMax();
+}
+
+function updateStickyCartBar(){
+  const bar=$id('tfStickyBar'); if(!bar) return;
+  const builder=$id('tf-builder');
+  const foot=document.querySelector('#tf-builder .sum-foot');
+  const summary=document.querySelector('#tf-builder .summary');
+  const desktop=stickyCartDesktop();
+  if(!desktop){
+    bar.classList.remove('is-on');
+    bar.hidden=true;
+    setStickySummaryClearance(false, 0);
+    return;
+  }
+  const sumBox=summary ? summary.getBoundingClientRect() : null;
+  const builderBox=builder ? builder.getBoundingClientRect() : null;
+  const builderOn=!!(builderBox && builderBox.bottom > 0 && builderBox.top < window.innerHeight);
+  // Only reserve once there is room for the bar plus a usable summary. At the top of
+  // the page the layout often sits low in the viewport; clamping there collapses Your Blend.
+  let barH=72;
+  const room=sumBox ? (window.innerHeight - Math.max(0, sumBox.top)) : 0;
+  let reserve=builderOn && !!foot && !!sumBox && sumBox.width > 0 && room >= (barH + 240);
+  let barBox=null;
+  if(reserve){
+    // Measure with the bar briefly visible so padding matches the real chrome height.
+    bar.hidden=false;
+    bar.classList.add('is-on');
+    bar.style.left=Math.round(sumBox.left)+'px';
+    bar.style.width=Math.round(sumBox.width)+'px';
+    barH=Math.max(56, Math.ceil(bar.getBoundingClientRect().height) || 72);
+    if(window.innerHeight - Math.max(0, summary.getBoundingClientRect().top) < barH + 240){
+      bar.classList.remove('is-on');
+      bar.hidden=true;
+      setStickySummaryClearance(false, 0);
+      return;
+    }
+    setStickySummaryClearance(true, barH);
+    const next=summary.getBoundingClientRect();
+    bar.style.left=Math.round(next.left)+'px';
+    bar.style.width=Math.round(next.width)+'px';
+    barBox=bar.getBoundingClientRect();
+    // Once the catalog+summary layout has scrolled above the bar, drop the chrome and clearance
+    // so the preset rail / footer below the builder are never covered.
+    if(!stickyBuilderCoversBar(barBox)) reserve=false;
+  }
+  if(!reserve){
+    bar.classList.remove('is-on');
+    bar.hidden=true;
+    setStickySummaryClearance(false, 0);
+    return;
+  }
+  const footOn=stickyFootOnScreen(foot, summary);
+  let show=!footOn;
+  if(show){
+    if(!barBox) barBox=bar.getBoundingClientRect();
+    if(stickyBarCoversControls(barBox)) show=false;
+  }
+  bar.classList.toggle('is-on', show);
+  bar.hidden=!show;
+  // Keep summary clearance while the builder layout still owns this strip, even if the
+  // chrome is hidden for the in-flow foot or a transient cover.
+}
+
+function initStickyCartBar(){
+  const foot=document.querySelector('#tf-builder .sum-foot');
+  const cart=$id('addCart');
+  const sub=$id('subtotal');
+  const builder=$id('tf-builder');
+  if(!foot || !cart || !sub || !builder || $id('tfStickyBar')) return;
+  if(!document.getElementById('tfb-sticky-styles')){
+    const s=document.createElement('style'); s.id='tfb-sticky-styles';
+    s.textContent=`
+      #tf-builder .tf-sticky-bar{display:none}
+      #tf-builder .tf-sticky-bar[hidden]{display:none!important}
+      @media (min-width:992px){
+        #tf-builder .tf-sticky-bar.is-on{display:flex;align-items:center;gap:12px;position:fixed;bottom:0;z-index:40;padding:8px 12px;background:var(--panel,#1c2020);border-top:1px solid var(--line,#34393a);box-sizing:border-box}
+        #tf-builder .tf-sticky-bar .tf-sticky-copy{display:flex;align-items:baseline;gap:8px;min-width:0;margin-right:auto}
+        #tf-builder .tf-sticky-bar .lab{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#7e8585);font-weight:800}
+        #tf-builder .tf-sticky-bar .amt{font-size:20px;font-weight:900;color:#fff;letter-spacing:-.02em}
+        #tf-builder .tf-sticky-bar .cart-btn{width:auto;flex:0 0 auto;margin-top:0;padding:10px 16px;min-height:44px;font-size:13px}
+        #tf-builder.tf-sticky-pad{padding-bottom:var(--tf-sticky-h,72px)}
+        #tf-builder .summary.tf-sticky-clear{top:12px!important;overflow-x:hidden!important;overflow-y:auto!important}
+      }
+      @media (max-width:991px){
+        #tf-builder .tf-sticky-bar{display:none!important}
+        #tf-builder.tf-sticky-pad{padding-bottom:0}
+        #tf-builder .summary.tf-sticky-clear{max-height:none!important;overflow:visible!important}
+      }
+    `;
+    document.head.appendChild(s);
+  }
+  const bar=document.createElement('div');
+  bar.id='tfStickyBar';
+  bar.className='tf-sticky-bar';
+  bar.hidden=true;
+  const lab=foot.querySelector('.subtotal .lab');
+  bar.innerHTML='<div class="tf-sticky-copy"><span class="lab"></span><span class="amt" id="tfStickyAmt"></span></div><button type="button" class="cart-btn" id="tfStickyCart"></button>';
+  bar.querySelector('.lab').textContent=lab && lab.textContent.trim() ? lab.textContent.trim() : 'Subtotal';
+  builder.appendChild(bar);
+  $id('tfStickyCart').addEventListener('click', ()=>{
+    const mirror=$id('tfStickyCart');
+    if(!mirror || mirror.disabled) return;
+    addToCart();
+  });
+  const summary=document.querySelector('#tf-builder .summary');
+  if(typeof IntersectionObserver==='function'){
+    const io=new IntersectionObserver(()=>updateStickyCartBar(), {threshold:[0, 0.01, 1]});
+    io.observe(foot);
+    if(summary) io.observe(summary);
+  }
+  summary?.addEventListener('scroll', updateStickyCartBar, {passive:true});
+  window.addEventListener('scroll', updateStickyCartBar, {passive:true});
+  window.addEventListener('resize', updateStickyCartBar);
+  if(window.matchMedia){
+    const mq=window.matchMedia('(min-width: 992px)');
+    if(mq.addEventListener) mq.addEventListener('change', updateStickyCartBar);
+    else if(mq.addListener) mq.addListener(updateStickyCartBar);
+  }
+  syncStickyCartBar();
+  setTimeout(updateStickyCartBar, 0);
+  setTimeout(updateStickyCartBar, 400);
+}
+
 function injectBlendCSS(){
   if(document.getElementById('tfb-blend-styles')) return;
   const s=document.createElement('style'); s.id='tfb-blend-styles';
   s.textContent=`
-    #tf-builder .bl-item{flex-direction:column;align-items:stretch}
-    #tf-builder .bl-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+    #tf-builder .summary{max-height:none!important;overflow:visible!important;min-width:0;max-width:100%}
+    @media (max-width:900px){
+      #tf-builder .layout{grid-template-columns:minmax(0,1fr)}
+      #tf-builder .summary{width:100%;min-width:0}
+    }
+    #tf-builder .sum-scroll{overflow:visible!important;max-height:none!important}
+    #tf-builder .sum-foot{position:static!important}
+    @media (min-width:901px){
+      #tf-builder .summary{position:sticky;top:min(12px, calc(100vh - 100% - 12px));max-height:none!important;overflow:visible!important}
+    }
+    #tf-builder .blend-list{gap:4px;max-height:none!important;overflow:visible!important}
+    #tf-builder .bl-item{flex-direction:column;align-items:stretch;padding:0 8px!important}
+    #tf-builder .bl-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px}
+    #tf-builder .flavor-label{margin:2px 0 6px}
+    #tf-builder .flavors{margin-bottom:2px}
     #tf-builder .bl-actions{display:flex;align-items:center;gap:8px}
     #tf-builder .bl-item .edit{border:none;background:transparent;color:var(--muted);font-size:13px;line-height:1;padding:0 6px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer}
     #tf-builder .bl-item .edit:hover{color:var(--teal);background:var(--panel-hi)}
@@ -1786,6 +2034,7 @@ function updateStats(){
   const per=$id('perServ'); if(per) per.textContent = n ? `$${formatCartPrice(price/SERVINGS)} / serving` : '—';
   const ok=n>=3 && !!flavor, btn=$id('addCart');
   if(btn){ btn.disabled=!ok; btn.textContent = ok ? `Add to Cart · $${priceShown}` : (n<3?'Add 3+ ingredients':'Choose a flavor'); }
+  syncStickyCartBar();
   const fc=$id('fabCount'); if(fc){ fc.style.display=n?'inline-flex':'none'; fc.textContent=n; }
   const dc=$id('doneCatalog'); if(dc) dc.textContent = n?`Done · ${n} in blend`:'Done';
   // renderTaste();  // ⛔ taste/flavor profile disabled — calc accuracy TBD, re-enable later
@@ -1961,6 +2210,7 @@ document.addEventListener('DOMContentLoaded', function(){
   s?.addEventListener('input', e=>{ search=e.target.value.toLowerCase().trim(); renderCatalog(); });
   document.querySelectorAll('#chips .chip').forEach(c=>c.addEventListener('click',()=>{ document.querySelectorAll('#chips .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); activeFilter=c.dataset.f; renderCatalog(); }));
   $id('addCart')?.addEventListener('click', addToCart);
+  initStickyCartBar();
   $id('openCatalog')?.addEventListener('click', openDrawer);
   $id('closeCatalog')?.addEventListener('click', closeDrawer);
   $id('doneCatalog')?.addEventListener('click', closeDrawer);

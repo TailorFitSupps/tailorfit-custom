@@ -1,7 +1,7 @@
 <!-- Builder first-visit coach (WebOps 2026-11-19; layout fix 2026-11-23: positioned with transform so it causes no layout shift, hidden until placed, phone beat 1 rings the first blend card, replay link added before first paint; layout-safe first-load fix 2026-12-02: beat 1 starts on the builder when #presetRail sits below it (rail position detected from document geometry, rail-above layout unchanged), and opening the coach never scrolls the page - it only scrolls when the visitor taps Next to a beat that is off-screen; reordered 2026-12-04 (Bret option B): 1 Add and dose (rings the ingredient section #catalogPanel; if the panel is not on screen at open, e.g. the closed phone drawer, rings the visible #openCatalog button, else the builder hero anchor, never scrolling), 2 Pick a flavor then check out, 3 Start with a blend (rings #presetRail, scrolls to it only when the visitor taps Next); Bret-approved copy: content/drafts/how-to-strip-and-builder-guide-2026-11-19.md MAIN). Self-contained, reads the DOM only; no cart, price or signing code touched. Remembers dismissal in localStorage "tf_builder_coach_v1". Undo: delete this block (from this comment to the closing script tag). -->
 <style>
-.tfc-replay{display:inline-block;margin-top:14px;padding:0;border:0;background:none;color:#5fb8b8;font:inherit;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.tfc-replay:hover{color:#b8e9e9}
+.tfc-replay{display:inline-flex;align-items:center;justify-content:center;margin-top:14px;min-height:44px;padding:10px 18px;border:0;border-radius:999px;background:#f6f60b;color:#171a16;font:inherit;font-size:15px;font-weight:700;line-height:1.2;text-decoration:none;cursor:pointer}
+.tfc-replay:hover{color:#171a16;filter:brightness(1.06)}
 .tfc-replay:focus-visible,.tfc-pop button:focus-visible,.tfc-pop:focus-visible{outline:2px solid #5fb8b8;outline-offset:2px}
 .tfc-ring{position:fixed;top:0;left:0;z-index:9055;pointer-events:none;border:2px solid #f6f60b;border-radius:20px;box-shadow:0 0 0 4px rgba(246,246,11,.18);transition:transform .2s ease,width .2s ease,height .2s ease,opacity .15s ease;will-change:transform;opacity:0}
 .tfc-ring.tfc-on,.tfc-pop.tfc-on{opacity:1}
@@ -140,12 +140,7 @@
     if(!document.getElementById('tf-builder')) return;
     addReplay();
     window.tfBuilderCoach={open:function(){open(document.querySelector('.tfc-replay'));}};
-    if(seen()) return;
-    var n=0;(function wait(){
-      var rail=document.getElementById('presetRail');
-      if((rail&&rail.children.length)||n>=40){ if(!seen()) open(null); return; }
-      n++; setTimeout(wait,200);
-    })();
+    /* Tour starts only from the How this works button. No auto-launch on load or first visit. */
   }
   addReplay();
   if(document.readyState==='complete') start(); else window.addEventListener('load',start);
