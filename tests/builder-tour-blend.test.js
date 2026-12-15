@@ -16,6 +16,8 @@ assert.ok(coach.includes('color:#171a16'), 'How this works text uses #171a16');
 assert.ok(/\.tfc-replay\{[^}]*background:#f6f60b/.test(coach), 'replay control is a yellow button');
 assert.ok(src.includes("insertBefore(wrap, after.nextSibling)"), 'name section is placed below the flavor picker');
 assert.ok(src.includes("insertBefore(pickHost, before)"), 'Pre/Post/Mix stay above the flavor picker');
+assert.ok(src.includes("min-width: 992px"), 'sticky bar is gated to desktop widths');
+assert.ok(src.includes('addToCart()'), 'sticky bar uses the existing Add to Cart handler');
 
 function lin(c) {
   c /= 255;
@@ -160,6 +162,101 @@ async function main() {
     await page.waitForSelector('#tfnField', { state: 'visible' });
     const optH = await page.$$eval('.tfn-opt', (els) => els.map((e) => e.getBoundingClientRect().height));
     optH.forEach((h) => assert.ok(h >= 44, `Pre/Post/Mix height ${h} >= 44`));
+    const desktopBar = await page.evaluate(async () => {
+      const foot = document.querySelector('.sum-foot');
+      const bar = document.getElementById('tfStickyBar');
+      const shown = () => bar && !bar.hidden && getComputedStyle(bar).display !== 'none';
+      const footOn = () => {
+        const r = foot.getBoundingClientRect();
+        return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+      };
+      const before = { exists: !!bar, shown: shown(), footOn: footOn(), display: bar ? getComputedStyle(bar).display : '' };
+      window.scrollTo(0, 0);
+      foot.scrollIntoView({ block: 'end' });
+      await new Promise((r) => setTimeout(r, 80));
+      const whenFootVisible = { shown: shown(), footOn: footOn() };
+      window.scrollTo(0, 0);
+      await new Promise((r) => setTimeout(r, 80));
+      if (footOn()) {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      const mirror = document.getElementById('tfStickyCart');
+      const cart = document.getElementById('addCart');
+      return {
+        before,
+        whenFootVisible,
+        afterScroll: { shown: shown(), footOn: footOn(), hidden: bar.hidden, display: getComputedStyle(bar).display, position: getComputedStyle(bar).position, z: getComputedStyle(bar).zIndex },
+        amount: document.getElementById('tfStickyAmt')?.textContent || '',
+        subtotal: document.getElementById('subtotal').textContent,
+        label: bar?.querySelector('.lab')?.textContent || '',
+        mirrorText: mirror?.textContent || '',
+        cartText: cart.textContent,
+        mirrorDisabled: !!mirror?.disabled,
+        cartDisabled: !!cart.disabled,
+        footPos: getComputedStyle(foot).position,
+        namePrev: document.getElementById('tfBagName')?.previousElementSibling?.id || '',
+      };
+    });
+    assert.strictEqual(desktopBar.before.exists, true, 'desktop sticky bar is created');
+    assert.strictEqual(desktopBar.whenFootVisible.footOn, true, 'in-flow subtotal can be brought on screen');
+    assert.strictEqual(desktopBar.whenFootVisible.shown, false, 'sticky bar hides while the in-flow subtotal is on screen');
+    assert.strictEqual(desktopBar.afterScroll.footOn, false, 'scroll moves the in-flow subtotal off screen');
+    assert.strictEqual(desktopBar.afterScroll.shown, true, 'desktop sticky bar shows while the in-flow subtotal is off screen');
+    assert.strictEqual(desktopBar.afterScroll.position, 'fixed', 'desktop bar stays visible while scrolling');
+    assert.ok(Number(desktopBar.afterScroll.z) < 9055, 'sticky bar stays below the tour overlay');
+    assert.strictEqual(desktopBar.label, 'Subtotal');
+    assert.strictEqual(desktopBar.amount, desktopBar.subtotal, 'bar mirrors the in-flow subtotal');
+    assert.strictEqual(desktopBar.mirrorText, desktopBar.cartText, 'bar mirrors the Add to Cart label');
+    assert.strictEqual(desktopBar.mirrorDisabled, desktopBar.cartDisabled, 'bar mirrors Add to Cart disabled state');
+    assert.notStrictEqual(desktopBar.footPos, 'fixed', 'in-flow subtotal stays in normal flow');
+    assert.strictEqual(desktopBar.namePrev, 'flavors', 'name section stays below the flavor picker');
+    const replayClear = await page.evaluate(() => {
+      const bar = document.getElementById('tfStickyBar');
+      const replay = document.querySelector('.tfc-replay');
+      if (!bar || bar.hidden || !replay) return true;
+      const a = replay.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      return a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
+    });
+    assert.strictEqual(replayClear, true, 'sticky bar does not cover How this works');
+    await page.click('.tfc-replay');
+    await page.waitForSelector('.tfc-pop');
+    const tourAbove = await page.evaluate(() => {
+      const pop = document.querySelector('.tfc-pop');
+      const bar = document.getElementById('tfStickyBar');
+      return Number(getComputedStyle(pop).zIndex) > Number(getComputedStyle(bar).zIndex || 0);
+    });
+    assert.strictEqual(tourAbove, true, 'tour overlay stays above the sticky bar');
+
+    await page.setViewportSize({ width: 991, height: 800 });
+    await page.waitForTimeout(80);
+    const tablet = await page.evaluate(() => {
+      const bar = document.getElementById('tfStickyBar');
+      const foot = document.querySelector('.sum-foot');
+      return {
+        display: getComputedStyle(bar).display,
+        pad: getComputedStyle(document.getElementById('tf-builder')).paddingBottom,
+        footPos: getComputedStyle(foot).position,
+        footDisplay: getComputedStyle(foot).display,
+      };
+    });
+    assert.strictEqual(tablet.display, 'none', 'tablet width hides the sticky bar');
+    assert.strictEqual(tablet.pad, '0px', 'tablet width adds no sticky-bar padding');
+    assert.notStrictEqual(tablet.footPos, 'fixed', 'tablet subtotal stays in normal flow');
+    assert.notStrictEqual(tablet.footPos, 'sticky', 'tablet subtotal is not sticky');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(80);
+    const phone = await page.evaluate(() => {
+      const bar = document.getElementById('tfStickyBar');
+      const foot = document.querySelector('.sum-foot');
+      return { display: getComputedStyle(bar).display, pad: getComputedStyle(document.getElementById('tf-builder')).paddingBottom, footPos: getComputedStyle(foot).position };
+    });
+    assert.strictEqual(phone.display, 'none', 'phone width hides the sticky bar');
+    assert.strictEqual(phone.pad, '0px', 'phone width adds no sticky-bar padding');
+    assert.notStrictEqual(phone.footPos, 'fixed', 'phone subtotal stays in normal flow');
+
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log('builder-tour-blend.test.js: ok');
     console.log(`contrast ${contrast.toFixed(2)}:1; rows ${layout.rows}; scroll ${layout.scrollOverflow}`);

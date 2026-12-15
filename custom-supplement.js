@@ -1771,6 +1771,109 @@ function injectPhase2CSS(){
   document.head.appendChild(s);
 }
 
+function stickyCartDesktop(){
+  return !!(window.matchMedia && window.matchMedia('(min-width: 992px)').matches);
+}
+
+function syncStickyCartBar(){
+  const bar=$id('tfStickyBar'); if(!bar) return;
+  const cart=$id('addCart');
+  const sub=$id('subtotal');
+  const amt=$id('tfStickyAmt');
+  const mirror=$id('tfStickyCart');
+  if(amt && sub) amt.textContent=sub.textContent;
+  if(mirror && cart){ mirror.disabled=!!cart.disabled; mirror.textContent=cart.textContent; }
+  updateStickyCartBar();
+}
+
+function rectsOverlap(a, b){
+  return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+}
+
+function updateStickyCartBar(){
+  const bar=$id('tfStickyBar'); if(!bar) return;
+  const builder=$id('tf-builder');
+  const foot=document.querySelector('#tf-builder .sum-foot');
+  const summary=document.querySelector('#tf-builder .summary');
+  const desktop=stickyCartDesktop();
+  const footBox=foot ? foot.getBoundingClientRect() : null;
+  const footOn=!!(footBox && footBox.height > 0 && footBox.bottom > 0 && footBox.top < window.innerHeight);
+  const sumBox=summary ? summary.getBoundingClientRect() : null;
+  const builderBox=builder ? builder.getBoundingClientRect() : null;
+  const builderOn=!!(builderBox && builderBox.bottom > 0 && builderBox.top < window.innerHeight);
+  let show=desktop && !footOn && builderOn && !!foot && !!sumBox && sumBox.width > 0;
+  bar.classList.toggle('is-on', show);
+  bar.hidden=!show;
+  if(builder) builder.classList.toggle('tf-sticky-pad', show);
+  if(!show || !sumBox) return;
+  bar.style.left=Math.round(sumBox.left)+'px';
+  bar.style.width=Math.round(sumBox.width)+'px';
+  const barBox=bar.getBoundingClientRect();
+  const replay=document.querySelector('.tfc-replay');
+  if(replay && rectsOverlap(replay.getBoundingClientRect(), barBox)){
+    bar.classList.remove('is-on');
+    bar.hidden=true;
+    if(builder) builder.classList.remove('tf-sticky-pad');
+  }
+}
+
+function initStickyCartBar(){
+  const foot=document.querySelector('#tf-builder .sum-foot');
+  const cart=$id('addCart');
+  const sub=$id('subtotal');
+  const builder=$id('tf-builder');
+  if(!foot || !cart || !sub || !builder || $id('tfStickyBar')) return;
+  if(!document.getElementById('tfb-sticky-styles')){
+    const s=document.createElement('style'); s.id='tfb-sticky-styles';
+    s.textContent=`
+      #tf-builder .tf-sticky-bar{display:none}
+      #tf-builder .tf-sticky-bar[hidden]{display:none!important}
+      @media (min-width:992px){
+        #tf-builder .tf-sticky-bar.is-on{display:flex;align-items:center;gap:12px;position:fixed;bottom:0;z-index:40;padding:8px 12px;background:var(--panel,#1c2020);border-top:1px solid var(--line,#34393a);box-sizing:border-box}
+        #tf-builder .tf-sticky-bar .tf-sticky-copy{display:flex;align-items:baseline;gap:8px;min-width:0;margin-right:auto}
+        #tf-builder .tf-sticky-bar .lab{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#7e8585);font-weight:800}
+        #tf-builder .tf-sticky-bar .amt{font-size:20px;font-weight:900;color:#fff;letter-spacing:-.02em}
+        #tf-builder .tf-sticky-bar .cart-btn{width:auto;flex:0 0 auto;margin-top:0;padding:10px 16px;min-height:44px;font-size:13px}
+        #tf-builder.tf-sticky-pad{padding-bottom:72px}
+      }
+      @media (max-width:991px){
+        #tf-builder .tf-sticky-bar{display:none!important}
+        #tf-builder.tf-sticky-pad{padding-bottom:0}
+      }
+    `;
+    document.head.appendChild(s);
+  }
+  const bar=document.createElement('div');
+  bar.id='tfStickyBar';
+  bar.className='tf-sticky-bar';
+  bar.hidden=true;
+  const lab=foot.querySelector('.subtotal .lab');
+  bar.innerHTML='<div class="tf-sticky-copy"><span class="lab"></span><span class="amt" id="tfStickyAmt"></span></div><button type="button" class="cart-btn" id="tfStickyCart"></button>';
+  bar.querySelector('.lab').textContent=lab && lab.textContent.trim() ? lab.textContent.trim() : 'Subtotal';
+  builder.appendChild(bar);
+  $id('tfStickyCart').addEventListener('click', ()=>{
+    const mirror=$id('tfStickyCart');
+    if(!mirror || mirror.disabled) return;
+    addToCart();
+  });
+  if(typeof IntersectionObserver==='function'){
+    const io=new IntersectionObserver(()=>updateStickyCartBar(), {threshold:[0, 0.01, 1]});
+    io.observe(foot);
+    const summary=document.querySelector('#tf-builder .summary');
+    if(summary) io.observe(summary);
+  }
+  window.addEventListener('scroll', updateStickyCartBar, {passive:true});
+  window.addEventListener('resize', updateStickyCartBar);
+  if(window.matchMedia){
+    const mq=window.matchMedia('(min-width: 992px)');
+    if(mq.addEventListener) mq.addEventListener('change', updateStickyCartBar);
+    else if(mq.addListener) mq.addListener(updateStickyCartBar);
+  }
+  syncStickyCartBar();
+  setTimeout(updateStickyCartBar, 0);
+  setTimeout(updateStickyCartBar, 400);
+}
+
 function injectBlendCSS(){
   if(document.getElementById('tfb-blend-styles')) return;
   const s=document.createElement('style'); s.id='tfb-blend-styles';
@@ -1816,6 +1919,7 @@ function updateStats(){
   const per=$id('perServ'); if(per) per.textContent = n ? `$${formatCartPrice(price/SERVINGS)} / serving` : '—';
   const ok=n>=3 && !!flavor, btn=$id('addCart');
   if(btn){ btn.disabled=!ok; btn.textContent = ok ? `Add to Cart · $${priceShown}` : (n<3?'Add 3+ ingredients':'Choose a flavor'); }
+  syncStickyCartBar();
   const fc=$id('fabCount'); if(fc){ fc.style.display=n?'inline-flex':'none'; fc.textContent=n; }
   const dc=$id('doneCatalog'); if(dc) dc.textContent = n?`Done · ${n} in blend`:'Done';
   // renderTaste();  // ⛔ taste/flavor profile disabled — calc accuracy TBD, re-enable later
@@ -1991,6 +2095,7 @@ document.addEventListener('DOMContentLoaded', function(){
   s?.addEventListener('input', e=>{ search=e.target.value.toLowerCase().trim(); renderCatalog(); });
   document.querySelectorAll('#chips .chip').forEach(c=>c.addEventListener('click',()=>{ document.querySelectorAll('#chips .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); activeFilter=c.dataset.f; renderCatalog(); }));
   $id('addCart')?.addEventListener('click', addToCart);
+  initStickyCartBar();
   $id('openCatalog')?.addEventListener('click', openDrawer);
   $id('closeCatalog')?.addEventListener('click', closeDrawer);
   $id('doneCatalog')?.addEventListener('click', closeDrawer);
