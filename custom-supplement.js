@@ -1805,21 +1805,40 @@ function stickyBarCoversControls(barBox){
   if(!barBox || barBox.width < 1 || barBox.height < 1) return false;
   const summary=document.querySelector('#tf-builder .summary');
   const sr=summary ? summary.getBoundingClientRect() : null;
-  const nodes=document.querySelectorAll('#tf-builder .summary button, #tf-builder .summary a, #tf-builder .summary input, #tf-builder .summary label, #tf-builder .summary select, #tf-builder .summary textarea, #tf-builder .summary [role="button"], #tf-builder .catalog button, #tf-builder .catalog a, #tf-builder .catalog input, #tf-builder .catalog label, #tf-builder .catalog select, #tf-builder .catalog [role="button"], #tf-builder .icard, #tf-builder .chip, #tf-builder #search, #tf-builder .tfc-replay, .tfc-replay');
+  // Whole page: anything clickable under the bar counts, not a hand-maintained selector list.
+  const nodes=document.querySelectorAll('a, button, input, select, textarea, summary, [role="button"], [tabindex]');
   for(const el of nodes){
     if(el.closest && el.closest('#tfStickyBar')) continue;
     if(el.disabled || el.getAttribute('aria-hidden')==='true') continue;
+    const cs=getComputedStyle(el);
+    if(cs.visibility==='hidden' || cs.display==='none' || cs.pointerEvents==='none') continue;
+    // Fixed vendor/site chrome (Webflow badge, chat widgets, etc.) coexists with the bar;
+    // only in-flow page controls count as covered content.
+    if(cs.position==='fixed') continue;
     const r=el.getBoundingClientRect();
     if(r.width < 1 || r.height < 1) continue;
     const cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
     if(!(cx >= barBox.left && cx <= barBox.right && cy >= barBox.top && cy <= barBox.bottom)) continue;
-    // Ignore clipped overflow under the summary scrollport; those controls are not clickable.
+    // Ignore clipped overflow inside the summary scrollport; those controls are not clickable.
     if(sr && el.closest && el.closest('#tf-builder .summary')){
       if(cy < sr.top || cy > sr.bottom - 0.5 || cx < sr.left || cx > sr.right) continue;
     }
     return true;
   }
   return false;
+}
+
+function stickyBuilderArea(){
+  // The catalog+summary layout is the builder; the preset rail sits below it inside #tf-builder.
+  return document.querySelector('#tf-builder .layout') || $id('tf-builder');
+}
+
+function stickyBuilderCoversBar(barBox){
+  const area=stickyBuilderArea();
+  if(!area || !barBox) return false;
+  const box=area.getBoundingClientRect();
+  // Keep the bar only while the builder layout still reaches into the bar strip.
+  return box.bottom > barBox.top + 0.5;
 }
 
 function setStickySummaryClearance(on, heightPx){
@@ -1868,7 +1887,8 @@ function updateStickyCartBar(){
   // the page the layout often sits low in the viewport; clamping there collapses Your Blend.
   let barH=72;
   const room=sumBox ? (window.innerHeight - Math.max(0, sumBox.top)) : 0;
-  const reserve=builderOn && !!foot && !!sumBox && sumBox.width > 0 && room >= (barH + 240);
+  let reserve=builderOn && !!foot && !!sumBox && sumBox.width > 0 && room >= (barH + 240);
+  let barBox=null;
   if(reserve){
     // Measure with the bar briefly visible so padding matches the real chrome height.
     bar.hidden=false;
@@ -1886,19 +1906,27 @@ function updateStickyCartBar(){
     const next=summary.getBoundingClientRect();
     bar.style.left=Math.round(next.left)+'px';
     bar.style.width=Math.round(next.width)+'px';
-  } else {
+    barBox=bar.getBoundingClientRect();
+    // Once the catalog+summary layout has scrolled above the bar, drop the chrome and clearance
+    // so the preset rail / footer below the builder are never covered.
+    if(!stickyBuilderCoversBar(barBox)) reserve=false;
+  }
+  if(!reserve){
+    bar.classList.remove('is-on');
+    bar.hidden=true;
     setStickySummaryClearance(false, 0);
+    return;
   }
   const footOn=stickyFootOnScreen(foot, summary);
-  let show=reserve && !footOn;
+  let show=!footOn;
   if(show){
-    const barBox=bar.getBoundingClientRect();
-    const replay=document.querySelector('.tfc-replay');
-    if((replay && rectsOverlap(replay.getBoundingClientRect(), barBox)) || stickyBarCoversControls(barBox)) show=false;
+    if(!barBox) barBox=bar.getBoundingClientRect();
+    if(stickyBarCoversControls(barBox)) show=false;
   }
   bar.classList.toggle('is-on', show);
   bar.hidden=!show;
-  if(!reserve) setStickySummaryClearance(false, 0);
+  // Keep summary clearance while the builder layout still owns this strip, even if the
+  // chrome is hidden for the in-flow foot or a transient cover.
 }
 
 function initStickyCartBar(){

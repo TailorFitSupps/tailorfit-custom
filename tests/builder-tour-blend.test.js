@@ -20,6 +20,8 @@ assert.ok(src.includes("min-width: 992px"), 'sticky bar is gated to desktop widt
 assert.ok(src.includes('addToCart()'), 'sticky bar uses the existing Add to Cart handler');
 assert.ok(src.includes('tf-sticky-clear'), 'desktop summary reserves space above the sticky bar');
 assert.ok(src.includes('stickyBarCoversControls'), 'sticky bar hides if it would cover a control');
+assert.ok(src.includes("querySelectorAll('a, button, input, select, textarea"), 'cover check scans the whole page');
+assert.ok(src.includes('stickyBuilderCoversBar'), 'bar stays only while the builder layout reaches it');
 
 function lin(c) {
   c /= 255;
@@ -63,6 +65,10 @@ const html = `<!DOCTYPE html>
   #tf-builder .bl-item{display:flex;padding:8px 10px}
   #tf-builder .subtotal .lab{font-size:12px;text-transform:uppercase}
   #tf-builder .cart-btn{border:0;background:#f6f60b;color:#171a16;font-weight:800;padding:12px 16px}
+  #tf-builder .preset-rail{display:flex;gap:12px;padding:24px 0 80px}
+  #tf-builder .preset-card{flex:1;min-height:180px;border:1px solid #34393a;padding:12px}
+  #tf-builder .preset-card .apply,#tf-builder .preset-card .info{min-height:44px}
+  footer a{display:inline-block;padding:20px}
 </style>
 </head>
 <body>
@@ -71,7 +77,6 @@ const html = `<!DOCTYPE html>
   <div id="tf-builder">
     <div class="tfb-hero"><div class="tfb-wrap"><h1>Build</h1></div></div>
     <input id="search" type="search"><div id="chips"></div>
-    <div id="presetRail"></div>
     <div class="layout">
       <div class="catalog" id="catalog"></div>
       <aside class="summary">
@@ -86,7 +91,13 @@ const html = `<!DOCTYPE html>
         </div>
       </aside>
     </div>
+    <div class="section-head"><h2>Start with a Tailor Fit blend</h2></div>
+    <div class="preset-rail" id="presetRail">
+      <div class="preset-card"><button type="button" class="apply">Load this blend</button><button type="button" class="info" aria-label="About this blend">i</button></div>
+      <div class="preset-card"><button type="button" class="apply">Load this blend</button><button type="button" class="info" aria-label="About this blend">i</button></div>
+    </div>
   </div>
+  <footer><a href="/terms">Terms</a><a href="/privacy">Privacy</a></footer>
   ${coach}
   <script src="/custom-supplement.js" defer></script>
 </body></html>`;
@@ -187,8 +198,12 @@ async function main() {
         const b = bar.getBoundingClientRect();
         const sr = summary.getBoundingClientRect();
         let n = 0;
-        for (const el of document.querySelectorAll('#tf-builder .summary button, #tf-builder .summary a, #tf-builder .summary input, #tf-builder .summary label, #tf-builder .summary [role="button"], #tf-builder .catalog button, #tf-builder .catalog input, #tf-builder .icard, #tf-builder .chip, #search, .tfc-replay')) {
+        for (const el of document.querySelectorAll('a, button, input, select, textarea, summary, [role="button"], [tabindex]')) {
           if (el.closest('#tfStickyBar')) continue;
+          if (el.disabled || el.getAttribute('aria-hidden') === 'true') continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none' || cs.pointerEvents === 'none') continue;
+          if (cs.position === 'fixed') continue;
           const r = el.getBoundingClientRect();
           if (r.width < 1 || r.height < 1) continue;
           const cx = (r.left + r.right) / 2;
@@ -199,9 +214,10 @@ async function main() {
         }
         return n;
       };
-      window.scrollTo(0, 0);
+      window.scrollTo(0, 400);
       summary.scrollTop = 0;
       await new Promise((r) => setTimeout(r, 80));
+      if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
       const before = {
         exists: !!bar,
         shown: shown(),
@@ -210,30 +226,53 @@ async function main() {
         maxH: getComputedStyle(summary).maxHeight,
         covered: coverCount(),
       };
-      foot.scrollIntoView({ block: 'nearest' });
+      summary.scrollTop = summary.scrollHeight;
       await new Promise((r) => setTimeout(r, 80));
+      if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
       const whenFootVisible = { shown: shown(), footOn: footOn(), covered: coverCount() };
       summary.scrollTop = 0;
-      window.scrollTo(0, 0);
+      window.scrollTo(0, 400);
       await new Promise((r) => setTimeout(r, 80));
+      if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
       if (footOn()) {
         summary.scrollTop = 0;
         await new Promise((r) => setTimeout(r, 80));
+        if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
       }
       const overlapHits = [];
       const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
       const maxInner = Math.max(summary.scrollHeight - summary.clientHeight, 0);
-      for (let y = 0; y <= maxScroll; y += Math.max(80, Math.floor(maxScroll / 8) || 80)) {
+      for (let y = 0; y <= maxScroll; y += Math.max(80, Math.floor(maxScroll / 10) || 80)) {
         window.scrollTo(0, y);
         for (let s = 0; s <= maxInner; s += Math.max(60, Math.floor(maxInner / 8) || 60)) {
           summary.scrollTop = s;
+          if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
           await new Promise((r) => setTimeout(r, 16));
           const covered = coverCount();
           if (covered) overlapHits.push({ y, s, covered });
         }
       }
+      const rail = document.getElementById('presetRail');
+      rail.scrollIntoView({ block: 'end' });
+      if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
+      await new Promise((r) => setTimeout(r, 80));
+      const overRail = {
+        shown: shown(),
+        covered: coverCount(),
+        applyUnder: (() => {
+          if (!shown()) return false;
+          const b = bar.getBoundingClientRect();
+          return [...document.querySelectorAll('.preset-rail .apply, .preset-rail .info, footer a')].some((el) => {
+            const r = el.getBoundingClientRect();
+            const cx = (r.left + r.right) / 2;
+            const cy = (r.top + r.bottom) / 2;
+            return cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom;
+          });
+        })(),
+      };
       summary.scrollTop = 0;
-      window.scrollTo(0, 0);
+      window.scrollTo(0, 400);
+      if (typeof updateStickyCartBar === 'function') updateStickyCartBar();
       await new Promise((r) => setTimeout(r, 80));
       const mirror = document.getElementById('tfStickyCart');
       const cart = document.getElementById('addCart');
@@ -250,6 +289,7 @@ async function main() {
           clear: summary.classList.contains('tf-sticky-clear'),
           covered: coverCount(),
         },
+        overRail,
         overlapHits,
         amount: document.getElementById('tfStickyAmt')?.textContent || '',
         subtotal: document.getElementById('subtotal').textContent,
@@ -263,6 +303,7 @@ async function main() {
       };
     });
     assert.strictEqual(desktopBar.before.exists, true, 'desktop sticky bar is created');
+    assert.strictEqual(desktopBar.before.shown, true, 'desktop sticky bar can show while scrolling the builder');
     assert.strictEqual(desktopBar.before.clear, true, 'desktop summary reserves space above the sticky bar');
     assert.strictEqual(desktopBar.whenFootVisible.footOn, true, 'in-flow subtotal can be brought on screen');
     assert.strictEqual(desktopBar.whenFootVisible.shown, false, 'sticky bar hides while the in-flow subtotal is on screen');
@@ -270,8 +311,10 @@ async function main() {
     assert.strictEqual(desktopBar.afterScroll.shown, true, 'desktop sticky bar shows while the in-flow subtotal is off screen');
     assert.strictEqual(desktopBar.afterScroll.position, 'fixed', 'desktop bar stays visible while scrolling');
     assert.ok(Number(desktopBar.afterScroll.z) < 9055, 'sticky bar stays below the tour overlay');
-    assert.deepStrictEqual(desktopBar.overlapHits, [], 'no interactive control center sits under the sticky bar');
+    assert.deepStrictEqual(desktopBar.overlapHits, [], 'no interactive control center sits under the sticky bar anywhere on the page');
     assert.strictEqual(desktopBar.afterScroll.covered, 0, 'sticky bar is clear of controls when shown');
+    assert.strictEqual(desktopBar.overRail.shown, false, 'sticky bar hides once the page scrolls to the preset rail');
+    assert.strictEqual(desktopBar.overRail.applyUnder, false, 'preset rail and footer controls are not under the bar');
     assert.strictEqual(desktopBar.label, 'Subtotal');
     assert.strictEqual(desktopBar.amount, desktopBar.subtotal, 'bar mirrors the in-flow subtotal');
     assert.strictEqual(desktopBar.mirrorText, desktopBar.cartText, 'bar mirrors the Add to Cart label');
