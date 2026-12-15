@@ -1790,31 +1790,115 @@ function rectsOverlap(a, b){
   return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
 }
 
+function stickyFootOnScreen(foot, summary){
+  if(!foot) return false;
+  const fr=foot.getBoundingClientRect();
+  if(!(fr.height > 0 && fr.bottom > 0 && fr.top < window.innerHeight)) return false;
+  if(!summary) return true;
+  const sr=summary.getBoundingClientRect();
+  const top=Math.max(0, sr.top);
+  const bottom=Math.min(window.innerHeight, sr.bottom);
+  return fr.bottom > top && fr.top < bottom;
+}
+
+function stickyBarCoversControls(barBox){
+  if(!barBox || barBox.width < 1 || barBox.height < 1) return false;
+  const summary=document.querySelector('#tf-builder .summary');
+  const sr=summary ? summary.getBoundingClientRect() : null;
+  const nodes=document.querySelectorAll('#tf-builder .summary button, #tf-builder .summary a, #tf-builder .summary input, #tf-builder .summary label, #tf-builder .summary select, #tf-builder .summary textarea, #tf-builder .summary [role="button"], #tf-builder .catalog button, #tf-builder .catalog a, #tf-builder .catalog input, #tf-builder .catalog label, #tf-builder .catalog select, #tf-builder .catalog [role="button"], #tf-builder .icard, #tf-builder .chip, #tf-builder #search, #tf-builder .tfc-replay, .tfc-replay');
+  for(const el of nodes){
+    if(el.closest && el.closest('#tfStickyBar')) continue;
+    if(el.disabled || el.getAttribute('aria-hidden')==='true') continue;
+    const r=el.getBoundingClientRect();
+    if(r.width < 1 || r.height < 1) continue;
+    const cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
+    if(!(cx >= barBox.left && cx <= barBox.right && cy >= barBox.top && cy <= barBox.bottom)) continue;
+    // Ignore clipped overflow under the summary scrollport; those controls are not clickable.
+    if(sr && el.closest && el.closest('#tf-builder .summary')){
+      if(cy < sr.top || cy > sr.bottom - 0.5 || cx < sr.left || cx > sr.right) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+function setStickySummaryClearance(on, heightPx){
+  const summary=document.querySelector('#tf-builder .summary');
+  const builder=$id('tf-builder');
+  if(builder){
+    builder.classList.toggle('tf-sticky-pad', on);
+    if(on) builder.style.setProperty('--tf-sticky-h', heightPx+'px');
+    else builder.style.removeProperty('--tf-sticky-h');
+  }
+  if(!summary) return;
+  summary.classList.toggle('tf-sticky-clear', on);
+  if(!on){
+    summary.style.removeProperty('--tf-sticky-h');
+    summary.style.removeProperty('max-height');
+    return;
+  }
+  summary.style.setProperty('--tf-sticky-h', heightPx+'px');
+  // Size to the space actually above the bar at the current sticky top. Never force a
+  // taller panel than fits, or the summary spills under the fixed bar.
+  const applyMax=()=>{
+    const top=Math.max(0, summary.getBoundingClientRect().top);
+    const maxH=Math.max(0, Math.floor(window.innerHeight - heightPx - top - 2));
+    summary.style.setProperty('max-height', maxH+'px', 'important');
+  };
+  applyMax();
+  applyMax();
+}
+
 function updateStickyCartBar(){
   const bar=$id('tfStickyBar'); if(!bar) return;
   const builder=$id('tf-builder');
   const foot=document.querySelector('#tf-builder .sum-foot');
   const summary=document.querySelector('#tf-builder .summary');
   const desktop=stickyCartDesktop();
-  const footBox=foot ? foot.getBoundingClientRect() : null;
-  const footOn=!!(footBox && footBox.height > 0 && footBox.bottom > 0 && footBox.top < window.innerHeight);
+  if(!desktop){
+    bar.classList.remove('is-on');
+    bar.hidden=true;
+    setStickySummaryClearance(false, 0);
+    return;
+  }
   const sumBox=summary ? summary.getBoundingClientRect() : null;
   const builderBox=builder ? builder.getBoundingClientRect() : null;
   const builderOn=!!(builderBox && builderBox.bottom > 0 && builderBox.top < window.innerHeight);
-  let show=desktop && !footOn && builderOn && !!foot && !!sumBox && sumBox.width > 0;
+  // Only reserve once there is room for the bar plus a usable summary. At the top of
+  // the page the layout often sits low in the viewport; clamping there collapses Your Blend.
+  let barH=72;
+  const room=sumBox ? (window.innerHeight - Math.max(0, sumBox.top)) : 0;
+  const reserve=builderOn && !!foot && !!sumBox && sumBox.width > 0 && room >= (barH + 240);
+  if(reserve){
+    // Measure with the bar briefly visible so padding matches the real chrome height.
+    bar.hidden=false;
+    bar.classList.add('is-on');
+    bar.style.left=Math.round(sumBox.left)+'px';
+    bar.style.width=Math.round(sumBox.width)+'px';
+    barH=Math.max(56, Math.ceil(bar.getBoundingClientRect().height) || 72);
+    if(window.innerHeight - Math.max(0, summary.getBoundingClientRect().top) < barH + 240){
+      bar.classList.remove('is-on');
+      bar.hidden=true;
+      setStickySummaryClearance(false, 0);
+      return;
+    }
+    setStickySummaryClearance(true, barH);
+    const next=summary.getBoundingClientRect();
+    bar.style.left=Math.round(next.left)+'px';
+    bar.style.width=Math.round(next.width)+'px';
+  } else {
+    setStickySummaryClearance(false, 0);
+  }
+  const footOn=stickyFootOnScreen(foot, summary);
+  let show=reserve && !footOn;
+  if(show){
+    const barBox=bar.getBoundingClientRect();
+    const replay=document.querySelector('.tfc-replay');
+    if((replay && rectsOverlap(replay.getBoundingClientRect(), barBox)) || stickyBarCoversControls(barBox)) show=false;
+  }
   bar.classList.toggle('is-on', show);
   bar.hidden=!show;
-  if(builder) builder.classList.toggle('tf-sticky-pad', show);
-  if(!show || !sumBox) return;
-  bar.style.left=Math.round(sumBox.left)+'px';
-  bar.style.width=Math.round(sumBox.width)+'px';
-  const barBox=bar.getBoundingClientRect();
-  const replay=document.querySelector('.tfc-replay');
-  if(replay && rectsOverlap(replay.getBoundingClientRect(), barBox)){
-    bar.classList.remove('is-on');
-    bar.hidden=true;
-    if(builder) builder.classList.remove('tf-sticky-pad');
-  }
+  if(!reserve) setStickySummaryClearance(false, 0);
 }
 
 function initStickyCartBar(){
@@ -1834,11 +1918,13 @@ function initStickyCartBar(){
         #tf-builder .tf-sticky-bar .lab{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#7e8585);font-weight:800}
         #tf-builder .tf-sticky-bar .amt{font-size:20px;font-weight:900;color:#fff;letter-spacing:-.02em}
         #tf-builder .tf-sticky-bar .cart-btn{width:auto;flex:0 0 auto;margin-top:0;padding:10px 16px;min-height:44px;font-size:13px}
-        #tf-builder.tf-sticky-pad{padding-bottom:72px}
+        #tf-builder.tf-sticky-pad{padding-bottom:var(--tf-sticky-h,72px)}
+        #tf-builder .summary.tf-sticky-clear{top:12px!important;overflow-x:hidden!important;overflow-y:auto!important}
       }
       @media (max-width:991px){
         #tf-builder .tf-sticky-bar{display:none!important}
         #tf-builder.tf-sticky-pad{padding-bottom:0}
+        #tf-builder .summary.tf-sticky-clear{max-height:none!important;overflow:visible!important}
       }
     `;
     document.head.appendChild(s);
@@ -1856,12 +1942,13 @@ function initStickyCartBar(){
     if(!mirror || mirror.disabled) return;
     addToCart();
   });
+  const summary=document.querySelector('#tf-builder .summary');
   if(typeof IntersectionObserver==='function'){
     const io=new IntersectionObserver(()=>updateStickyCartBar(), {threshold:[0, 0.01, 1]});
     io.observe(foot);
-    const summary=document.querySelector('#tf-builder .summary');
     if(summary) io.observe(summary);
   }
+  summary?.addEventListener('scroll', updateStickyCartBar, {passive:true});
   window.addEventListener('scroll', updateStickyCartBar, {passive:true});
   window.addEventListener('resize', updateStickyCartBar);
   if(window.matchMedia){
