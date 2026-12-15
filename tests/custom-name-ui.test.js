@@ -88,7 +88,17 @@ async function main() {
       assert.deepStrictEqual(state.errors, [], 'init threw');
       assert.strictEqual(await page.isChecked('#tfnBox'), false, 'box starts unchecked');
       assert.strictEqual(await page.isVisible('#tfnBody'), false, 'name controls hidden until checked');
-      assert.strictEqual(await page.$eval('#tfBagName', (el) => el.previousElementSibling && el.previousElementSibling.id), 'flavors', 'injected directly below the flavor picker');
+      assert.strictEqual(await page.$eval('#tfBagName', (el) => el.previousElementSibling && el.previousElementSibling.id), 'flavors', 'name controls sit directly below the flavor picker');
+      assert.strictEqual(await page.evaluate(() => {
+        const pick = document.querySelector('.tfn-pick');
+        const flavors = document.getElementById('flavors');
+        const name = document.getElementById('tfBagName');
+        return !!(pick && flavors && name
+          && (pick.compareDocumentPosition(flavors) & Node.DOCUMENT_POSITION_FOLLOWING)
+          && (flavors.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING)
+          && !name.contains(pick));
+      }), true, 'Pre/Post/Mix stay above the flavor picker and outside the name section');
+      assert.strictEqual(await page.isVisible('.tfn-pick'), false, 'Pre/Post/Mix stay hidden until the name box is checked');
       assert.strictEqual(await page.$eval('#tfnLabel', (el) => el.textContent), 'Your first name');
       assert.strictEqual(await page.$eval('#tfnBoxText', (el) => el.textContent), 'Put my name on my bag');
       assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Mix', 'Mix is pre-selected');
@@ -319,6 +329,14 @@ async function main() {
       const { ctx, page } = await openPage({ flag: true });
       assert.strictEqual(await page.isVisible('#tfnNote'), false, 'not an always-visible note');
       assert.strictEqual(await page.isVisible('#tfnBody'), false, 'box still unchecked');
+      assert.strictEqual(await page.evaluate(() => {
+        const name = document.getElementById('tfBagName');
+        const flavors = document.getElementById('flavors');
+        const note = document.getElementById('tfnNote');
+        const tip = document.getElementById('tfnTip');
+        return !!(name && flavors && note && tip && name.contains(note) && name.contains(tip)
+          && (flavors.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING));
+      }), true, 'disclaimer stays with the name section below the flavor picker');
       const tip = await page.$eval('#tfnTip', (el) => ({
         aria: el.getAttribute('aria-label'), expanded: el.getAttribute('aria-expanded'), text: el.textContent,
         w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height, sameRow: el.parentElement.id === 'tfnRow' && !!el.parentElement.querySelector('#tfnBox'),

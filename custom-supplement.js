@@ -1472,6 +1472,8 @@ function injectBagNameCSS(){
   const s=document.createElement('style'); s.id='tfn-styles';
   s.textContent=`
     #tf-builder .tfn{margin:10px 0 4px;font-family:inherit;color:var(--text,#f2f5f4)}
+    #tf-builder .tfn-pick-host[hidden]{display:none}
+    #tf-builder .tfn-pick-host{margin:4px 0 6px}
     #tf-builder .tfn *{box-sizing:border-box}
     #tf-builder .tfn-row{display:flex;align-items:center;gap:4px}
     #tf-builder .tfn-row .tfn-check{flex:1 1 auto;min-width:0}
@@ -1515,6 +1517,7 @@ function renderBagName(){
   const cleaned=cleanCustomName(bagName.name);
   const shown=bagName.on && cleaned && CUSTOM_NAME_SUFFIXES.includes(bagName.suffix);
   el.body.hidden=!bagName.on;
+  const pickHost=$id('tfBagPick'); if(pickHost) pickHost.hidden=!bagName.on;
   el.box.checked=bagName.on;
   el.boxText.textContent = (shown ? fillBagNameTemplate(S.checkboxLabelNamed,cleaned,bagName.suffix) : S.checkboxLabel);
   el.label.textContent = bagName.giftMode ? S.giftFieldLabel : S.guestFieldLabel;
@@ -1528,7 +1531,7 @@ function renderBagName(){
   const n=nameGraphemeCount(bagName.name);
   el.count.textContent=S.counter.replace('{n}',String(n));
   el.limit.textContent = n>=CUSTOM_NAME_MAX_CHARS ? S.atLimit : '';
-  document.querySelectorAll('#tfnBody input[name="tfnSuffix"]').forEach(r=>{ r.checked = r.value===bagName.suffix; });
+  document.querySelectorAll('input[name="tfnSuffix"]').forEach(r=>{ r.checked = r.value===bagName.suffix; });
   el.preview.textContent = shown ? fillBagNameTemplate(S.preview,cleaned,bagName.suffix) : '';
   if(bagName.blocked==='empty') el.err.textContent=S.emptyName; else el.err.textContent='';
   el.err.hidden=!el.err.textContent;
@@ -1567,8 +1570,20 @@ function initBagNameUI(){
       <p class="tfn-err" id="tfnErr" role="alert" hidden></p>
     </div>`;
   const flavors=$id('flavors');
-  if(flavors && flavors.parentNode) flavors.parentNode.insertBefore(wrap, flavors.nextSibling);
-  else btn.parentNode.insertBefore(wrap,btn);
+  if(flavors && flavors.parentNode){
+    const pick=wrap.querySelector('.tfn-pick');
+    const pickHost=document.createElement('div');
+    pickHost.id='tfBagPick';
+    pickHost.className='tfn tfn-pick-host';
+    pickHost.hidden=true;
+    if(pick) pickHost.appendChild(pick);
+    const label=flavors.previousElementSibling;
+    const before=(label && label.classList.contains('flavor-label')) ? label : flavors;
+    flavors.parentNode.insertBefore(pickHost, before);
+    const choose=flavors.parentNode.querySelector('[data-choose-flavor], #chooseFlavor, .choose-flavor');
+    const after=(choose && choose!==flavors && (flavors.compareDocumentPosition(choose) & Node.DOCUMENT_POSITION_FOLLOWING)) ? choose : flavors;
+    after.parentNode.insertBefore(wrap, after.nextSibling);
+  } else btn.parentNode.insertBefore(wrap,btn);
   $id('tfnPickLegend').textContent=S.pickerLabel;
   $id('tfnGift').textContent=S.giftToggle;
   const body=$id('tfnBody');
@@ -1604,7 +1619,7 @@ function initBagNameUI(){
   field.addEventListener('compositionstart',()=>{ field.dataset.composing='1'; });
   field.addEventListener('compositionend',()=>{ field.dataset.composing='0'; onInput(); });
   field.addEventListener('input',onInput);
-  document.querySelectorAll('#tfnBody input[name="tfnSuffix"]').forEach(r=>r.addEventListener('change',()=>{
+  document.querySelectorAll('input[name="tfnSuffix"]').forEach(r=>r.addEventListener('change',()=>{
     if(r.checked && CUSTOM_NAME_SUFFIXES.includes(r.value)){ bagName.suffix=r.value; bagName.blocked=null; renderBagName(); }
   }));
   $id('tfnGift').addEventListener('click',()=>{

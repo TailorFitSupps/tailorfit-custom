@@ -14,7 +14,8 @@ assert.ok(!/if\s*\(\s*!seen\(\)\s*\)\s*open\s*\(/.test(coach), 'tour does not au
 assert.ok(coach.includes('background:#f6f60b'), 'How this works uses palette yellow #f6f60b');
 assert.ok(coach.includes('color:#171a16'), 'How this works text uses #171a16');
 assert.ok(/\.tfc-replay\{[^}]*background:#f6f60b/.test(coach), 'replay control is a yellow button');
-assert.ok(src.includes("insertBefore(wrap, flavors.nextSibling)"), 'name section is placed below #flavors');
+assert.ok(src.includes("insertBefore(wrap, after.nextSibling)"), 'name section is placed below the flavor picker');
+assert.ok(src.includes("insertBefore(pickHost, before)"), 'Pre/Post/Mix stay above the flavor picker');
 
 function lin(c) {
   c /= 255;
@@ -135,6 +136,8 @@ async function main() {
         scrollMax: getComputedStyle(scroll).maxHeight,
         nested: scroll.scrollHeight > scroll.clientHeight + 2 && getComputedStyle(scroll).overflowY === 'auto',
         nameAfterFlavors: !!(name && flavors && (flavors.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        pickBeforeFlavors: !!(flavors && document.querySelector('.tfn-pick') && (document.querySelector('.tfn-pick').compareDocumentPosition(flavors) & Node.DOCUMENT_POSITION_FOLLOWING) && !name.contains(document.querySelector('.tfn-pick'))),
+        nameHasCheckbox: !!(name && name.contains(document.getElementById('tfnBox')) && name.contains(document.getElementById('tfnField')) && name.contains(document.getElementById('tfnCount'))),
         nameBeforeFoot: !!(name && foot && (name.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING)),
         footPos: getComputedStyle(foot).position,
         checkbox: document.getElementById('tfnBoxText').textContent,
@@ -146,6 +149,8 @@ async function main() {
     assert.ok(layout.scrollOverflow === 'visible' || layout.scrollOverflow === 'clip', `sum-scroll overflow ${layout.scrollOverflow}`);
     assert.strictEqual(layout.nested, false, 'ingredient list is not a nested short scroll');
     assert.strictEqual(layout.nameAfterFlavors, true, 'name section is below the flavor picker');
+    assert.strictEqual(layout.pickBeforeFlavors, true, 'Pre/Post/Mix stay above the flavor picker');
+    assert.strictEqual(layout.nameHasCheckbox, true, 'name section keeps checkbox, field, and counter');
     assert.strictEqual(layout.nameBeforeFoot, true, 'name section stays above the subtotal');
     assert.strictEqual(layout.checkbox, 'Put my name on my bag');
     assert.strictEqual(layout.count, '0/15');
