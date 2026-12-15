@@ -88,7 +88,7 @@ async function main() {
       assert.deepStrictEqual(state.errors, [], 'init threw');
       assert.strictEqual(await page.isChecked('#tfnBox'), false, 'box starts unchecked');
       assert.strictEqual(await page.isVisible('#tfnBody'), false, 'name controls hidden until checked');
-      assert.strictEqual(await page.$eval('#tfBagName', (el) => el.nextElementSibling.id), 'addCart', 'injected directly above #addCart');
+      assert.strictEqual(await page.$eval('#tfBagName', (el) => el.previousElementSibling && el.previousElementSibling.id), 'flavors', 'injected directly below the flavor picker');
       assert.strictEqual(await page.$eval('#tfnLabel', (el) => el.textContent), 'Your first name');
       assert.strictEqual(await page.$eval('#tfnBoxText', (el) => el.textContent), 'Put my name on my bag');
       assert.strictEqual(await page.$eval('input[name=tfnSuffix]:checked', (el) => el.value), 'Mix', 'Mix is pre-selected');

@@ -1471,28 +1471,28 @@ function injectBagNameCSS(){
   if(document.getElementById('tfn-styles')) return;
   const s=document.createElement('style'); s.id='tfn-styles';
   s.textContent=`
-    #tf-builder .tfn{margin:0 0 12px;font-family:inherit;color:var(--text,#f2f5f4)}
+    #tf-builder .tfn{margin:10px 0 4px;font-family:inherit;color:var(--text,#f2f5f4)}
     #tf-builder .tfn *{box-sizing:border-box}
     #tf-builder .tfn-row{display:flex;align-items:center;gap:4px}
     #tf-builder .tfn-row .tfn-check{flex:1 1 auto;min-width:0}
     #tf-builder .tfn-check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:16px;line-height:1.3}
     #tf-builder .tfn-check input{flex:0 0 24px;width:24px;height:24px;margin:0;accent-color:var(--teal,#5fb8b8);cursor:pointer}
     #tf-builder .tfn-body[hidden]{display:none}
-    #tf-builder .tfn-body{padding:4px 0 2px}
+    #tf-builder .tfn-body{padding:2px 0 0}
     #tf-builder .tfn-label{display:block;font-size:14px;font-weight:700;margin:6px 0}
     #tf-builder .tfn-field{display:block;width:100%;min-height:44px;padding:10px 12px;font-size:16px;border-radius:12px;border:1.5px solid var(--line,#34393a);background:var(--panel-2,#171b1b);color:inherit;outline:none}
     #tf-builder .tfn-field:focus{border-color:var(--teal,#5fb8b8);box-shadow:0 0 0 3px rgba(95,184,184,.18)}
     #tf-builder .tfn-meta{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted,#7e8585);margin-top:4px;min-height:18px}
     #tf-builder .tfn-help{font-size:13px;color:var(--muted,#7e8585);margin:4px 0 0}
     #tf-builder .tfn-link{min-height:44px;padding:0;border:none;background:none;color:var(--teal,#5fb8b8);font-size:14px;text-decoration:underline;cursor:pointer}
-    #tf-builder .tfn-pick{border:none;margin:8px 0 0;padding:0}
-    #tf-builder .tfn-pick legend{font-size:14px;font-weight:700;padding:0;margin:0 0 6px}
+    #tf-builder .tfn-pick{border:none;margin:6px 0 0;padding:0}
+    #tf-builder .tfn-pick legend{font-size:14px;font-weight:700;padding:0;margin:0 0 4px}
     #tf-builder .tfn-opts{display:flex;gap:8px}
-    #tf-builder .tfn-opt{flex:1 1 0;position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;border:1.5px solid var(--line,#34393a);border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+    #tf-builder .tfn-opt{flex:1 1 0;position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;height:44px;padding:0 8px;border:1.5px solid var(--line,#34393a);border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
     #tf-builder .tfn-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
     #tf-builder .tfn-opt:has(input:checked){border-color:var(--teal,#5fb8b8);background:rgba(95,184,184,.16);color:#fff}
     #tf-builder .tfn-opt:has(input:focus-visible){box-shadow:0 0 0 3px rgba(95,184,184,.35)}
-    #tf-builder .tfn-preview{font-size:15px;font-weight:700;margin:10px 0 0;min-height:22px}
+    #tf-builder .tfn-preview{font-size:15px;font-weight:700;margin:6px 0 0;min-height:22px}
     #tf-builder .tfn-note{font-size:13px;line-height:1.4;margin:10px 0 0;padding:10px 12px;border:1.5px solid var(--line,#34393a);border-radius:12px;background:var(--panel-2,#171b1b)}
     #tf-builder .tfn-note a{color:var(--teal,#5fb8b8)}
     #tf-builder .tfn-err{font-size:14px;color:#ffb4a8;margin:8px 0 0}
@@ -1566,7 +1566,9 @@ function initBagNameUI(){
       <p class="tfn-preview" id="tfnPreview" aria-live="polite"></p>
       <p class="tfn-err" id="tfnErr" role="alert" hidden></p>
     </div>`;
-  btn.parentNode.insertBefore(wrap,btn);
+  const flavors=$id('flavors');
+  if(flavors && flavors.parentNode) flavors.parentNode.insertBefore(wrap, flavors.nextSibling);
+  else btn.parentNode.insertBefore(wrap,btn);
   $id('tfnPickLegend').textContent=S.pickerLabel;
   $id('tfnGift').textContent=S.giftToggle;
   const body=$id('tfnBody');
@@ -1758,8 +1760,21 @@ function injectBlendCSS(){
   if(document.getElementById('tfb-blend-styles')) return;
   const s=document.createElement('style'); s.id='tfb-blend-styles';
   s.textContent=`
-    #tf-builder .bl-item{flex-direction:column;align-items:stretch}
-    #tf-builder .bl-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+    #tf-builder .summary{max-height:none!important;overflow:visible!important;min-width:0;max-width:100%}
+    @media (max-width:900px){
+      #tf-builder .layout{grid-template-columns:minmax(0,1fr)}
+      #tf-builder .summary{width:100%;min-width:0}
+    }
+    #tf-builder .sum-scroll{overflow:visible!important;max-height:none!important}
+    #tf-builder .sum-foot{position:static!important}
+    @media (min-width:901px){
+      #tf-builder .summary{position:sticky;top:min(12px, calc(100vh - 100% - 12px));max-height:none!important;overflow:visible!important}
+    }
+    #tf-builder .blend-list{gap:4px;max-height:none!important;overflow:visible!important}
+    #tf-builder .bl-item{flex-direction:column;align-items:stretch;padding:0 8px!important}
+    #tf-builder .bl-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px}
+    #tf-builder .flavor-label{margin:2px 0 6px}
+    #tf-builder .flavors{margin-bottom:2px}
     #tf-builder .bl-actions{display:flex;align-items:center;gap:8px}
     #tf-builder .bl-item .edit{border:none;background:transparent;color:var(--muted);font-size:13px;line-height:1;padding:0 6px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer}
     #tf-builder .bl-item .edit:hover{color:var(--teal);background:var(--panel-hi)}
